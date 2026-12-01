@@ -4,7 +4,7 @@ import { ingestStatement } from "@/lib/bank-statements/ingest";
 import { extractStatement } from "@/lib/bank-statements/extract";
 import { saveAnalysis } from "@/lib/server/deals";
 import { AppError } from "@/lib/server/errors";
-export const maxDuration = 800;
+export const maxDuration = 300;
 const MAX = 22 * 1024 * 1024; // base64 must fit the 32 MB model request limit
 /** One PDF per request; the client uploads several sequentially and shows each status. */
 export const POST = handle(async (req, ctx: { params: Promise<{ id: string }> }) => {
