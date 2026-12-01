@@ -42,16 +42,26 @@ export function underwrite({ statements, transactions, checks, positions }: Deal
   const confirmedIds = new Set(confirmed.flatMap((p) => p.supporting_tx_ids));
   const rejectedIds = new Set(positions.filter((p) => p.verification_status === "rejected").flatMap((p) => p.supporting_tx_ids));
   const obligationTxs = transactions.filter((t) => confirmedIds.has(t.tx_id) || (debt.includes(t) && !rejectedIds.has(t.tx_id)));
-  const obligations = per(total(obligationTxs));
   const counted = new Set(obligationTxs.map((t) => t.tx_id));
+  const obligations = per(total(obligationTxs));
   // an unverified position stays visible for the share of its payments not already counted
   const pending = positions.filter((p) => p.verification_status === "unverified" && p.supporting_tx_ids.some((id) => !counted.has(id)));
   const pendingMonthly = sum(pending.map((p) => r2(p.est_monthly_repayment * (p.supporting_tx_ids.filter((id) => !counted.has(id)).length / p.supporting_tx_ids.length))));
 
+  // payments of unverified positions are potential funding, never ordinary operating expense
+  const unverifiedIds = new Set(positions.filter((p) => p.verification_status === "unverified").flatMap((p) => p.supporting_tx_ids));
+  const confirmedDebt = obligationTxs;
+  const potential = operating.filter((t) => unverifiedIds.has(t.tx_id) && !counted.has(t.tx_id));
+  const potentialIds = new Set(potential.map((t) => t.tx_id));
+  const unresolved = operating.filter((t) => cat.get(t.tx_id) === "unclassified" && !counted.has(t.tx_id) && !potentialIds.has(t.tx_id));
+  const unresolvedIds = new Set(unresolved.map((t) => t.tx_id));
+  const ordinary = operating.filter((t) => !counted.has(t.tx_id) && !potentialIds.has(t.tx_id) && !unresolvedIds.has(t.tx_id));
+  const unresolvedCredits = pick((t, c) => t.amount > 0 && c === "unclassified");
+
   const monthly = months.map((month) => {
     const ids = new Set(statements.filter((s) => s.period_end.startsWith(month)).map((s) => s.statement_id));
     const inM = (l: Transaction[]) => l.filter((t) => ids.has(t.statement_id));
-    return { month, deposits: total(inM(deposits)), revenue: total(inM(revenue)), expenses: total(inM(expenses)), net: r2(total(inM(revenue)) - total(inM(expenses))) };
+    return { month, deposits: total(inM(deposits)), revenue: total(inM(revenue)), expenses: total(inM(expenses)), operating: total(inM(ordinary)), debt: total(inM(confirmedDebt)), potential: total(inM(potential)), unresolved: total(inM(unresolved)), net: r2(total(inM(revenue)) - total(inM(expenses))) };
   });
   const first = monthly[0], last = monthly[monthly.length - 1];
   const trend = n >= 2 && first.revenue > 0 ? r2(((last.revenue - first.revenue) / first.revenue) * 100) : null;
@@ -67,8 +77,7 @@ export function underwrite({ statements, transactions, checks, positions }: Deal
   const trueRevenue = per(total(revenue));
   const monthlyExpenses = per(total(expenses));
   const net = trueRevenue === null ? null : r2(trueRevenue - monthlyExpenses!);
-  // payments counted as obligations are removed from operating debits so they are not subtracted twice
-  const capacity = trueRevenue === null ? null : r2(trueRevenue - per(total(operating.filter((t) => !counted.has(t.tx_id))))! - obligations!);
+  const capacity = net;
   const burden = trueRevenue && obligations !== null ? r2((obligations / trueRevenue) * 100) : null;
   const nsf = pick((_, c) => c === "nsf"), od = pick((_, c) => c === "overdraft");
   const ids = (l: Transaction[]) => l.map((t) => t.tx_id);
@@ -78,14 +87,19 @@ export function underwrite({ statements, transactions, checks, positions }: Deal
   const metrics: Metric[] = [
     m("avg_monthly_deposits", "Average monthly deposits", per(total(deposits)), "money", `All credits. ${basis}.`, deposits),
     m("true_monthly_revenue", "True monthly revenue", trueRevenue, "money", `Credits classified True business revenue or Check deposits. ${basis}.`, revenue),
-    m("monthly_expenses", "Monthly expenses", monthlyExpenses, "money", `All debits except transfers (includes debt payments). ${basis}.`, expenses),
+    m("monthly_expenses", "Monthly expenses", monthlyExpenses, "money", `All debits except transfers: operating, debt, potential funding and unresolved. ${basis}.`, expenses),
+    m("operating_expenses", "Operating expenses", per(total(ordinary)), "money", `Classified debits excluding debt, potential funding, unclassified and transfers. ${basis}.`, ordinary),
+    m("debt_payments", "Debt payments", per(total(confirmedDebt)), "money", `Classified funding and loan repayments and confirmed positions. ${basis}.`, confirmedDebt),
+    m("potential_funding_payments", "Potential funding payments (unverified)", per(total(potential)), "money", `Actual debits of unverified detected positions. Needs review. ${basis}.`, potential),
+    m("unresolved_debits", "Unclassified debits (needs review)", per(total(unresolved)), "money", `Unclassified debits outside detected positions. ${basis}.`, unresolved),
+    m("unresolved_credits", "Unclassified credits (needs review)", per(total(unresolvedCredits)), "money", `Credits excluded from revenue until classified. ${basis}.`, unresolvedCredits),
     m("net_monthly_cash_flow", "Net monthly cash flow", net, "money", "True monthly revenue − monthly expenses.", [...revenue, ...expenses]),
     m("average_daily_balance", "Average daily balance", adb, "money", `Mean end-of-day balance over ${days} calendar days, last balance carried forward; summed across ${accounts.length} account(s).`),
     m("avg_daily_deposits", "Average daily deposits", periodDays ? r2(total(deposits) / periodDays) : null, "money", `All credits ÷ ${periodDays} calendar days.`, deposits),
     m("avg_daily_withdrawals", "Average daily withdrawals", periodDays ? r2(total(withdrawals) / periodDays) : null, "money", `All debits ÷ ${periodDays} calendar days.`, withdrawals),
     m("monthly_debt_obligations", "Existing monthly debt obligations", obligations, "money", `Debits classified as funding or loan repayments, plus confirmed positions (rejected excluded). ${basis}.`, obligationTxs),
     m("unverified_obligations", "Unverified possible obligations", pendingMonthly, "money", "Estimated monthly payments of detected positions not yet confirmed. Not included in obligations.", transactions.filter((t) => !counted.has(t.tx_id) && pending.some((p) => p.supporting_tx_ids.includes(t.tx_id)))),
-    m("repayment_capacity", "Estimated repayment capacity", capacity, "money", "True revenue − operating debits − existing debt obligations, per month. An estimate, not an approval amount."),
+    m("repayment_capacity", "Estimated repayment capacity", capacity, "money", "True revenue − all non-transfer debits (operating, debt, potential funding, unclassified), per month. Conservative estimate, not an approval amount."),
     m("negative_balance_days", "Negative balance days", days ? balances.filter((d) => d.balance < 0).length : null, "count", "Calendar days with combined end-of-day balance below $0."),
     m("low_balance_days", "Low balance days", days ? balances.filter((d) => d.balance < SETTINGS.lowBalanceThreshold).length : null, "count", `Calendar days below $${SETTINGS.lowBalanceThreshold} (app setting).`),
     m("nsf_count", "NSF count", nsf.length, "count", "Transactions classified NSF fees.", nsf),

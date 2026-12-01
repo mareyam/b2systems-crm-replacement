@@ -12,3 +12,4 @@ export const Panel = ({ title, desc, children }: { title: string; desc?: ReactNo
 );
 export const Table = ({ head, rows, empty = "Nothing here yet." }: { head: string[]; rows: ReactNode[][]; empty?: string }) =>
   rows.length ? <div className="scroll"><table><thead><tr>{head.map((h, i) => <th key={i}>{h}</th>)}</tr></thead><tbody>{rows.map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j}>{c}</td>)}</tr>)}</tbody></table></div> : <div className="empty">{empty}</div>;
+export const Issues = ({ issues }: { issues: string[] }) => issues.length ? <div className="err"><b>Records with conflicting IDs are excluded from this deal:</b>{issues.slice(0, 10).map((i) => <div key={i}>{i}</div>)}</div> : null;

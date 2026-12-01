@@ -18,9 +18,22 @@ Google Drive for PDFs and the OpenAI or Claude API for extraction.
 3. `cp .env.example .env.local` and fill it in, including `OPENAI_API_KEY` (or `ANTHROPIC_API_KEY`; choose with `EXTRACTION_PROVIDER`).
 4. **Back up the spreadsheet** (File → Make a copy). Test against the copy first.
 5. `npm run sheets:setup` previews changes; add `-- --apply` (or use Settings) to apply them.
-   Setup creates the `Statement_Checks` tab and appends columns to `Merchants` and `Transactions`.
+   Setup only adds missing tabs and appends missing columns.
 6. `npm run dev`
 7. Upload a statement on a deal. Re-uploading an existing period must not add duplicate transactions.
+
+## Test on a spreadsheet copy first
+Set `GOOGLE_SPREADSHEET_ID` to the copy and `PROTECTED_SPREADSHEET_ID` to the original, then:
+
+    npm run sheets:migrate-copy -- --target <copy id>            # preview
+    npm run sheets:migrate-copy -- --target <copy id> --apply
+    npm run test:live-copy -- --target <copy id>                 # writes labelled TEST records
+
+## Data model
+Records are linked by `merchant_id`, `deal_id`, `account_id` and `statement_id`; rows whose IDs
+disagree are excluded and reported. Services depend on `lib/data/store.ts`, so another database can
+replace `lib/google-sheets/repository.ts`. Pages still read whole tables, which will need paging or
+filtered queries at scale.
 
 ## Lender criteria (`Lenders` tab)
 One row per lender. Blank means no requirement. Numbers like `15000`, `$15,000`, `15k`.

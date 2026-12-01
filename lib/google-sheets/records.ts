@@ -15,7 +15,10 @@ export function toTransaction(r: Row): Transaction {
   const direction = r.direction.toLowerCase() === "credit" ? "credit" : r.direction.toLowerCase() === "debit" ? "debit" : raw >= 0 ? "credit" : "debit";
   return { ...(r as unknown as Transaction), direction, amount: direction === "credit" ? Math.abs(raw) : -Math.abs(raw), pdf_page: num(r.pdf_page), running_balance: num(r.running_balance) };
 }
-export const toChecks = (r: Row): StatementChecks => ({ statement_id: r.statement_id, sections: json(r.sections_json, []), daily_balances: json(r.daily_balances_json, {}), bank_average_balance: num(r.bank_average_balance), summary_tx_count: num(r.summary_tx_count), extraction_warnings: json(r.warnings_json, []) });
-export const fromChecks = (c: StatementChecks) => ({ statement_id: c.statement_id, sections_json: JSON.stringify(c.sections), daily_balances_json: JSON.stringify(c.daily_balances), bank_average_balance: c.bank_average_balance, summary_tx_count: c.summary_tx_count, warnings_json: JSON.stringify(c.extraction_warnings), updated_at: new Date().toISOString() });
+export const toChecks = (r: Row): StatementChecks => ({ statement_id: r.statement_id, sections: json(r.sections_json, []), daily_balances: {}, bank_average_balance: num(r.bank_average_balance), summary_tx_count: num(r.summary_tx_count), extraction_warnings: json(r.warnings_json, []) });
+/** Statement checks plus the statement's rows from Daily_Balances. */
+export const joinChecks = (checks: Row[], balances: Row[]): StatementChecks[] => checks.map((r) => ({ ...toChecks(r),
+  daily_balances: Object.fromEntries(balances.filter((b) => b.statement_id === r.statement_id && num(b.balance) !== null).map((b) => [b.date, num(b.balance)!])) }));
+export const fromChecks = (c: StatementChecks) => ({ statement_id: c.statement_id, sections_json: JSON.stringify(c.sections), bank_average_balance: c.bank_average_balance, summary_tx_count: c.summary_tx_count, warnings_json: JSON.stringify(c.extraction_warnings), updated_at: new Date().toISOString() });
 export const toPosition = (r: Row): FundingPosition => ({ ...(r as unknown as FundingPosition), payment_amount: num(r.payment_amount) ?? 0, est_monthly_repayment: num(r.est_monthly_repayment) ?? 0, payment_count: num(r.payment_count) ?? 0, supporting_tx_ids: ids(r.supporting_tx_ids), verification_status: (r.verification_status || "unverified") as FundingPosition["verification_status"] });
 export const toFlag = (r: Row): RiskFlag => ({ ...(r as unknown as RiskFlag), supporting_tx_ids: ids(r.supporting_tx_ids) });

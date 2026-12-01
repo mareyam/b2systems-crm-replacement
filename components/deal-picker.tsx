@@ -1,4 +1,5 @@
-import Link from "next/link";
+import { DealSearch } from "./deal-search";
+import { Issues } from "./ui";
 import { repo } from "@/lib/server/context";
 import { loadDeal } from "@/lib/server/deals";
 
@@ -7,8 +8,10 @@ export async function selectDeal(base: string, requested?: string) {
   const [deals, merchants] = await repo().listMany(["Deals", "Merchants"]);
   const id = requested ?? deals[0]?.deal_id;
   const name = (m: string) => merchants.find((x) => x.merchant_id === m)?.legal_name ?? m;
-  const picker = <div className="seg mb-4">{deals.map((d) => <Link key={d.deal_id} href={`${base}?deal=${encodeURIComponent(d.deal_id)}`} className={d.deal_id === id ? "on" : ""}>{name(d.merchant_id)} · {d.deal_id}</Link>)}</div>;
-  return { picker, data: id ? await loadDeal(repo(), id) : null };
+  const search = <DealSearch base={base} selected={id} options={deals.map((d) => ({ dealId: d.deal_id, merchantId: d.merchant_id, merchant: name(d.merchant_id) }))} />;
+  const data = id ? await loadDeal(repo(), id) : null;
+  const picker = <>{search}{data && <Issues issues={data.issues} />}</>;
+  return { picker, data };
 }
 export type DealData = Awaited<ReturnType<typeof loadDeal>>;
 export const views = (d: DealData) => d.recon.map(({ statement, result, checks }) => {

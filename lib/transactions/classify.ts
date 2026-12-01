@@ -35,7 +35,7 @@ export function suggest(description: string, amount: number): Suggestion {
 const BY_LABEL = new Map<string, CategoryKey>(CATEGORIES.map(([k, l]) => [l.toLowerCase(), k]));
 /** Labels written by the previous HTML app / existing spreadsheet rows. */
 const LEGACY: Record<string, CategoryKey> = {
-  "position payment": "funding_payment", "nsf/overdraft": "nsf", "excluded credit": "excluded_credit",
+  "check deposit": "check_deposit", "position payment": "funding_payment", "nsf/overdraft": "nsf", "excluded credit": "excluded_credit",
 };
 
 /**

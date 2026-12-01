@@ -12,7 +12,9 @@
     "test": "vitest run",
     "seed:local": "tsx scripts/seed-local.ts",
     "sheets:setup": "tsx --env-file=.env.local scripts/sheets-setup.ts",
-    "google:key": "node scripts/import-service-account.mjs"
+    "google:key": "node scripts/import-service-account.mjs",
+    "sheets:migrate-copy": "tsx --env-file=.env.local scripts/migrate-copy.ts",
+    "test:live-copy": "tsx --env-file=.env.local scripts/live-test.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.15.0",

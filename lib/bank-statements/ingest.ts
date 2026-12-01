@@ -1,11 +1,12 @@
-import type { Repository } from "@/lib/google-sheets/repository";
+import type { DataStore } from "@/lib/data/store";
 import type { FileStore } from "@/lib/google-drive/drive";
 import type { Statement, StatementChecks, Transaction } from "@/types";
-import { toAccount, toStatement, toTransaction, toChecks, fromChecks } from "@/lib/google-sheets/records";
+import { toAccount, toStatement, toTransaction, joinChecks, fromChecks } from "@/lib/google-sheets/records";
 import { suggest } from "@/lib/transactions/classify";
 import { LABEL } from "@/lib/transactions/categories";
 import { reconcile } from "@/lib/reconciliation/reconcile";
 import { audit } from "@/lib/server/audit";
+import { requireSchema } from "@/lib/data/ready";
 import { AppError, notFound } from "@/lib/server/errors";
 import { randomId, sha256, stableId } from "@/lib/ids";
 import type { Extraction } from "./extraction-schema";
@@ -17,12 +18,14 @@ const norm = (s: string) => s.toUpperCase().replace(/\s+/g, " ").trim();
 export function normalise(x: Extraction) {
   const errors: string[] = [...x.warnings];
   const rows: Extraction["transactions"] = [];
+  const rejected: { row: Extraction["transactions"][number]; problem: string }[] = [];
   x.transactions.forEach((t, i) => {
     const problem = !isDate(t.date) ? "date" : t.amount === null || !(Math.abs(t.amount) > 0) ? "amount" : !t.direction ? "credit/debit direction" : null;
+    if (problem) rejected.push({ row: t, problem });
     if (problem) errors.push(`Row ${i + 1} (page ${t.page ?? "?"}) not saved: missing or invalid ${problem}. Source: ${t.source_text}`);
     else rows.push(t);
   });
-  return { rows, errors };
+  return { rows, errors, rejected };
 }
 
 /**
@@ -37,33 +40,53 @@ export function matchExisting<T extends { date: string; amount: number; descript
   return { added: unmatched, notFoundAgain: [...free] };
 }
 
-export async function ingestStatement(
-  deps: { repo: Repository; files: FileStore; extract: Extractor },
-  input: { dealId: string; filename: string; data: Buffer; actor: string },
+const inFlight = new Set<string>();
+type IngestInput = { dealId: string; filename: string; data: Buffer; actor: string; reprocess?: boolean };
+
+/** Rejects a PDF already used elsewhere before anything is stored or sent for extraction. */
+export async function ingestStatement(deps: { repo: DataStore; files: FileStore; extract: Extractor }, input: IngestInput) {
+  const sha = sha256(input.data);
+  if (inFlight.has(sha)) throw new AppError("This file is already being processed.", 409);
+  inFlight.add(sha);
+  try { return await processStatement(deps, input); } finally { inFlight.delete(sha); }
+}
+
+async function processStatement(
+  deps: { repo: DataStore; files: FileStore; extract: Extractor },
+  input: IngestInput,
 ) {
   const { repo, files, extract } = deps;
   const { dealId, filename, data, actor } = input;
   if (data.subarray(0, 5).toString() !== "%PDF-") throw new AppError(`${filename} is not a PDF`);
-  const unready = (await repo.schemaStatus()).filter((s) => !s.exists || s.missing.length);
-  if (unready.length) throw new AppError(`Spreadsheet setup is needed first (Settings): ${unready.map((s) => s.tab).join(", ")}`, 409);
+  await requireSchema(repo);
   const deal = await repo.get("Deals", dealId);
   if (!deal) throw notFound("Deal");
+  const merchantId = deal.merchant_id;
+  if (!(await repo.get("Merchants", merchantId))) throw notFound("Merchant");
   const sha = sha256(data), jobId = randomId("JOB");
-  const job = { job_id: jobId, deal_id: dealId, statement_id: "", job_type: "extract_statement", status: "processing", started_at: new Date().toISOString(), finished_at: "", error_message: "", attempts: 1, created_by: actor };
+  const sameFile = await repo.find("Statements", { file_sha256: sha });
+  for (const s of sameFile) {
+    const owner = (await repo.get("Deals", s.deal_id))?.merchant_id;
+    if (owner !== merchantId) throw new AppError("Duplicate file: this PDF is already recorded for a different merchant. Nothing was uploaded.", 409);
+    if (s.deal_id !== dealId) throw new AppError(`Duplicate file: this PDF is already on deal ${s.deal_id}. Nothing was uploaded.`, 409);
+  }
+  const done = sameFile.find((s) => s.status !== "processing");
+  if (done && !input.reprocess) return { filename, statementId: done.statement_id, duplicate: true, added: 0, alreadyPresent: Number(done.tx_count) || 0, warnings: ["This exact file was already uploaded. Tick reprocess to extract it again."], reconciliation: "unchanged" };
+  const job = { job_id: jobId, merchant_id: merchantId, pdf_filename: filename, file_sha256: sha, deal_id: dealId, statement_id: "", job_type: "extract_statement", status: "processing", started_at: new Date().toISOString(), finished_at: "", error_message: "", attempts: 1, created_by: actor };
   await repo.create("Jobs", [job]);
   const finish = (status: string, statement_id: string, error_message = "") => repo.update("Jobs", [{ id: jobId, set: { status, statement_id, error_message: error_message.slice(0, 45000), finished_at: new Date().toISOString() } }]);
 
   try {
     const stored = await files.put(filename, sha, data);
     const x = await extract(data, filename);
-    const { rows, errors } = normalise(x);
+    const { rows, errors, rejected } = normalise(x);
     const last4 = x.account_last4?.replace(/\D/g, "").slice(-4) ?? "";
     if (last4.length !== 4 || !isDate(x.period_start) || !isDate(x.period_end) || x.period_start > x.period_end)
       throw new AppError("Could not read the account number or statement period, so nothing was saved. The PDF is stored; review it and reprocess.", 422);
     if (!rows.length) throw new AppError(`No usable transactions were extracted. ${errors.slice(0, 5).join(" ")}`, 422);
 
     const now = new Date().toISOString();
-    const merchantId = deal.merchant_id, short = merchantId.replace(/^MER-/, "");
+    const short = merchantId.replace(/^MER-/, "");
     const accounts = (await repo.find("Accounts", { merchant_id: merchantId })).map(toAccount);
     let account = accounts.find((a) => String(a.account_last4).padStart(4, "0") === last4 && (!x.bank_name || !a.bank_name || norm(a.bank_name).split(" ")[0] === norm(x.bank_name).split(" ")[0]));
     const accountId = account?.account_id ?? (accounts.some((a) => a.account_id === `ACC-${short}-${last4}`) ? stableId("ACC", merchantId, last4, x.bank_name ?? "") : `ACC-${short}-${last4}`);
@@ -86,7 +109,7 @@ export async function ingestStatement(
       const s = suggest(t.description, amount);
       const flags = [s.reviewFlag, t.confidence !== "high" ? "Low extraction confidence: verify against the PDF." : "", t.page === null ? "Page number not determined." : ""].filter(Boolean);
       return {
-        tx_id: stableId("TX", statementId, key, String(occurrence)), statement_id: statementId, deal_id: dealId, account_id: accountId,
+        merchant_id: merchantId, tx_id: stableId("TX", statementId, key, String(occurrence)), statement_id: statementId, deal_id: dealId, account_id: accountId,
         date: t.date!, description: t.description, amount, direction: t.direction!, pdf_section: t.section ?? "", pdf_page: t.page, check_number: t.check_number ?? "",
         category: LABEL[s.key], classification: LABEL[s.key], original_classification: LABEL[s.key], review_flag: flags.length ? `REVIEW: ${flags.join(" ")}` : "",
         extraction_confidence: t.confidence, source_text: t.source_text, created_at: now, updated_at: now, running_balance: t.running_balance,
@@ -105,12 +128,12 @@ export async function ingestStatement(
       extraction_warnings: [...errors, ...notFoundAgain.map((t) => `Stored row ${t.tx_id} (${t.date} ${t.description} ${t.amount}) was not found on reprocessing. It was kept.`)].slice(0, 200),
     };
     const statement: Statement = {
-      statement_id: statementId, deal_id: dealId, account_id: accountId, period_start: x.period_start, period_end: x.period_end,
+      merchant_id: merchantId, uploaded_at: prior?.uploaded_at || now, statement_id: statementId, deal_id: dealId, account_id: accountId, period_start: x.period_start, period_end: x.period_end,
       opening_balance: prior?.opening_balance ?? x.opening_balance, closing_balance: prior?.closing_balance ?? x.closing_balance,
       pdf_filename: prior?.pdf_filename || filename, drive_file_id: stored.id, drive_link: stored.link, page_count: x.page_count,
       tx_count: existing.length + added.length, status: "", processed_at: now, file_sha256: sha,
     };
-    const priorChecks = (await repo.find("Statement_Checks", { statement_id: statementId })).map(toChecks)[0];
+    const priorChecks = joinChecks(await repo.find("Statement_Checks", { statement_id: statementId }), await repo.find("Daily_Balances", { statement_id: statementId }))[0];
     const merged = [...existing, ...added];
     const recon = reconcile(statement, merged, checks);
     // never let a reprocess damage a statement that already reconciles
@@ -122,11 +145,18 @@ export async function ingestStatement(
     // statement row first (as incomplete) so a partial failure is visible and a re-run completes it
     await repo.upsert("Statements", [{ ...statement, status: "processing" }]);
     await repo.create("Transactions", added);
-    await repo.upsert("Statement_Checks", [fromChecks(checks)]);
+    await repo.upsert("Statement_Checks", [{ ...fromChecks(checks), merchant_id: merchantId }]);
+    await repo.upsert("Daily_Balances", Object.entries(checks.daily_balances).map(([date, balance]) => ({ balance_id: stableId("BAL", statementId, date), merchant_id: merchantId, account_id: accountId, statement_id: statementId, date, balance, created_at: now })), ["created_at"]);
+    // rows that need a person: rejected by validation, or read with less than high confidence
+    const review = (key: string, o: object) => ({ review_id: stableId("REV", statementId, key), merchant_id: merchantId, deal_id: dealId, statement_id: statementId, status: "open", created_at: now, ...o });
+    await repo.create("Extraction_Reviews", [
+      ...rejected.map((r, i) => review(`rejected|${r.row.source_text}|${i}`, { pdf_page: r.row.page ?? "", source_text: r.row.source_text, issue: `Not saved: missing or invalid ${r.problem}`, extracted_json: JSON.stringify(r.row) })),
+      ...added.filter((t) => t.extraction_confidence !== "high").map((t) => review(`low|${t.tx_id}`, { tx_id: t.tx_id, pdf_page: t.pdf_page ?? "", source_text: t.source_text, issue: "Low extraction confidence", extracted_json: JSON.stringify({ date: t.date, description: t.description, amount: t.amount }) })),
+    ]);
     await repo.update("Statements", [{ id: statementId, set: { status: statement.status } }]);
-    await audit(repo, actor, [{ entity_type: "statement", entity_id: statementId, action: prior ? "reprocessed" : "extracted", new_value: `${added.length} added, ${existing.length} existing, ${errors.length} warning(s), ${recon.status}` }]);
+    await audit(repo, actor, [{ merchant_id: merchantId, entity_type: "statement", entity_id: statementId, action: prior ? "reprocessed" : "extracted", new_value: `${added.length} added, ${existing.length} existing, ${errors.length} warning(s), ${recon.status}` }]);
     await finish(statement.status === "extracted" ? "completed" : "needs review", statementId, errors.join("\n"));
-    return { filename, statementId, added: added.length, alreadyPresent: candidates.length - added.length, warnings: checks.extraction_warnings, reconciliation: recon.status };
+    return { filename, statementId, duplicate: false, added: added.length, alreadyPresent: candidates.length - added.length, warnings: checks.extraction_warnings, reconciliation: recon.status };
   } catch (e) {
     await finish("failed", "", e instanceof Error ? e.message : String(e)).catch(() => {});
     throw e;

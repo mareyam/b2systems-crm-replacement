@@ -2,16 +2,17 @@ import type { Row } from "@/types";
 import { AppError } from "@/lib/server/errors";
 import type { Cell, CellUpdate, SheetsClient } from "./client";
 import { TABS, columns, type TabName } from "./schema";
+import type { DataStore } from "@/lib/data/store";
 
 const MAX_CELL = 49000; // Google limit is 50,000 characters
-const NUMERIC = new Set("amount opening_balance closing_balance page_count tx_count pdf_page total_credits total_debits calculated_closing statement_closing difference net_change tx_count_extracted tx_count_pdf_summary payment_amount est_monthly_repayment payment_count attempts running_balance bank_average_balance summary_tx_count".split(" "));
+const NUMERIC = new Set("balance amount opening_balance closing_balance page_count tx_count pdf_page total_credits total_debits calculated_closing statement_closing difference net_change tx_count_extracted tx_count_pdf_summary payment_amount est_monthly_repayment payment_count attempts running_balance bank_average_balance summary_tx_count".split(" "));
 
 /**
  * Centralised data access. Columns are addressed by header name, writes touch only the cells
  * being changed, and writes to a tab are serialised within this server process.
  * Google Sheets has no transactions: run a single app instance (see README).
  */
-export class Repository {
+export class Repository implements DataStore {
   private locks = new Map<TabName, Promise<unknown>>();
   private cache = new Map<TabName, { at: number; values: Cell[][] }>();
   constructor(public client: SheetsClient, private ttlMs = 5000) {}
