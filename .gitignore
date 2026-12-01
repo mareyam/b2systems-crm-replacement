@@ -1,0 +1,11 @@
+node_modules
+.next
+.env*
+!.env.example
+.local-data
+next-env.d.ts
+*.pem
+service-account*.json
+*-[0-9a-f]*[0-9a-f].json
+!package-lock.json
+.private

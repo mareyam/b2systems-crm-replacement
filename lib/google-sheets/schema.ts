@@ -1,0 +1,22 @@
+/** Column lists. The first block of each tab mirrors the existing spreadsheet exactly;
+ *  `extra` columns are appended to the right by the setup script, never inserted or reordered. */
+const t = (id: string, base: string, extra = "") => ({ id, base: base.split(" "), extra: extra ? extra.split(" ") : [] });
+export const TABS = {
+  Merchants: t("merchant_id", "merchant_id legal_name owner address industry state created_at", "email phone time_in_business_months credit_score updated_at"),
+  Deals: t("deal_id", "deal_id merchant_id source_ref status created_at updated_at"),
+  Accounts: t("account_id", "account_id merchant_id bank_name account_last4 account_holder created_at"),
+  Statements: t("statement_id", "statement_id deal_id account_id period_start period_end opening_balance closing_balance pdf_filename drive_file_id drive_link page_count tx_count status processed_at file_sha256"),
+  Transactions: t("tx_id", "tx_id statement_id deal_id account_id date description amount direction pdf_section pdf_page check_number category classification original_classification review_flag extraction_confidence source_text created_at updated_at", "running_balance"),
+  Statement_Checks: t("statement_id", "statement_id sections_json daily_balances_json bank_average_balance summary_tx_count warnings_json updated_at"),
+  Reconciliation: t("recon_id", "recon_id statement_id opening_balance total_credits total_debits calculated_closing statement_closing difference net_change tx_count_extracted tx_count_pdf_summary daily_balance_days_matched status checked_at"),
+  Classification_Log: t("log_id", "log_id tx_id statement_id original_classification updated_classification reason changed_by changed_at source notes"),
+  Funding_Positions: t("position_id", "position_id deal_id funder_name payment_amount frequency est_monthly_repayment first_payment_date last_payment_date payment_count confidence verification_status verified_by verified_at supporting_tx_ids notes created_at"),
+  Underwriting_Metrics: t("metric_id", "metric_id deal_id statement_scope metric_name value method source_tx_ids calculated_at"),
+  Risk_Flags: t("flag_id", "flag_id deal_id category severity explanation supporting_tx_ids supporting_metrics review_status reviewed_by reviewed_at created_at"),
+  Lenders: t("lender_id", "lender_id lender_name min_monthly_revenue min_time_in_business_months min_credit_score min_avg_daily_balance max_nsf_per_month max_negative_days max_existing_positions restricted_industries allowed_states min_funding max_funding source_note"),
+  Lender_Matches: t("match_id", "match_id deal_id lender_id status requirements_met requirements_not_met missing_information match_reasons rejection_reasons evaluated_at review_status"),
+  Jobs: t("job_id", "job_id deal_id statement_id job_type status started_at finished_at error_message attempts created_by"),
+  Audit_Log: t("audit_id", "audit_id entity_type entity_id action old_value new_value actor timestamp"),
+} as const;
+export type TabName = keyof typeof TABS;
+export const columns = (tab: TabName): string[] => [...TABS[tab].base, ...TABS[tab].extra];

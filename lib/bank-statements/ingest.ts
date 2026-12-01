@@ -1,0 +1,134 @@
+import type { Repository } from "@/lib/google-sheets/repository";
+import type { FileStore } from "@/lib/google-drive/drive";
+import type { Statement, StatementChecks, Transaction } from "@/types";
+import { toAccount, toStatement, toTransaction, toChecks, fromChecks } from "@/lib/google-sheets/records";
+import { suggest } from "@/lib/transactions/classify";
+import { LABEL } from "@/lib/transactions/categories";
+import { reconcile } from "@/lib/reconciliation/reconcile";
+import { audit } from "@/lib/server/audit";
+import { AppError, notFound } from "@/lib/server/errors";
+import { randomId, sha256, stableId } from "@/lib/ids";
+import type { Extraction } from "./extraction-schema";
+import type { Extractor } from "./types";
+
+const isDate = (d: string | null): d is string => !!d && /^\d{4}-\d{2}-\d{2}$/.test(d) && new Date(d + "T00:00:00Z").toISOString().startsWith(d);
+const norm = (s: string) => s.toUpperCase().replace(/\s+/g, " ").trim();
+
+export function normalise(x: Extraction) {
+  const errors: string[] = [...x.warnings];
+  const rows: Extraction["transactions"] = [];
+  x.transactions.forEach((t, i) => {
+    const problem = !isDate(t.date) ? "date" : t.amount === null || !(Math.abs(t.amount) > 0) ? "amount" : !t.direction ? "credit/debit direction" : null;
+    if (problem) errors.push(`Row ${i + 1} (page ${t.page ?? "?"}) not saved: missing or invalid ${problem}. Source: ${t.source_text}`);
+    else rows.push(t);
+  });
+  return { rows, errors };
+}
+
+/**
+ * Matches extracted rows to stored rows so reprocessing never duplicates. A match needs the same
+ * date and signed amount; description similarity only decides which of several equal rows pairs.
+ */
+export function matchExisting<T extends { date: string; amount: number; description: string }>(existing: T[], incoming: T[]) {
+  const free = new Set(existing);
+  const unmatched: T[] = [];
+  const pass = (list: T[], same: (a: T, b: T) => boolean) => list.filter((n) => { const hit = [...free].find((e) => e.date === n.date && Math.abs(e.amount - n.amount) < 0.005 && same(e, n)); if (hit) free.delete(hit); return !hit; });
+  unmatched.push(...pass(pass(incoming, (e, n) => norm(e.description) === norm(n.description)), () => true));
+  return { added: unmatched, notFoundAgain: [...free] };
+}
+
+export async function ingestStatement(
+  deps: { repo: Repository; files: FileStore; extract: Extractor },
+  input: { dealId: string; filename: string; data: Buffer; actor: string },
+) {
+  const { repo, files, extract } = deps;
+  const { dealId, filename, data, actor } = input;
+  if (data.subarray(0, 5).toString() !== "%PDF-") throw new AppError(`${filename} is not a PDF`);
+  const unready = (await repo.schemaStatus()).filter((s) => !s.exists || s.missing.length);
+  if (unready.length) throw new AppError(`Spreadsheet setup is needed first (Settings): ${unready.map((s) => s.tab).join(", ")}`, 409);
+  const deal = await repo.get("Deals", dealId);
+  if (!deal) throw notFound("Deal");
+  const sha = sha256(data), jobId = randomId("JOB");
+  const job = { job_id: jobId, deal_id: dealId, statement_id: "", job_type: "extract_statement", status: "processing", started_at: new Date().toISOString(), finished_at: "", error_message: "", attempts: 1, created_by: actor };
+  await repo.create("Jobs", [job]);
+  const finish = (status: string, statement_id: string, error_message = "") => repo.update("Jobs", [{ id: jobId, set: { status, statement_id, error_message: error_message.slice(0, 45000), finished_at: new Date().toISOString() } }]);
+
+  try {
+    const stored = await files.put(filename, sha, data);
+    const x = await extract(data, filename);
+    const { rows, errors } = normalise(x);
+    const last4 = x.account_last4?.replace(/\D/g, "").slice(-4) ?? "";
+    if (last4.length !== 4 || !isDate(x.period_start) || !isDate(x.period_end) || x.period_start > x.period_end)
+      throw new AppError("Could not read the account number or statement period, so nothing was saved. The PDF is stored; review it and reprocess.", 422);
+    if (!rows.length) throw new AppError(`No usable transactions were extracted. ${errors.slice(0, 5).join(" ")}`, 422);
+
+    const now = new Date().toISOString();
+    const merchantId = deal.merchant_id, short = merchantId.replace(/^MER-/, "");
+    const accounts = (await repo.find("Accounts", { merchant_id: merchantId })).map(toAccount);
+    let account = accounts.find((a) => String(a.account_last4).padStart(4, "0") === last4 && (!x.bank_name || !a.bank_name || norm(a.bank_name).split(" ")[0] === norm(x.bank_name).split(" ")[0]));
+    const accountId = account?.account_id ?? (accounts.some((a) => a.account_id === `ACC-${short}-${last4}`) ? stableId("ACC", merchantId, last4, x.bank_name ?? "") : `ACC-${short}-${last4}`);
+
+    const allStatements = (await repo.list("Statements")).map(toStatement);
+    const prior = allStatements.find((s) => s.file_sha256 === sha && s.deal_id === dealId)
+      ?? allStatements.find((s) => s.account_id === accountId && s.period_start === x.period_start && s.period_end === x.period_end);
+    if (prior && prior.deal_id !== dealId) throw new AppError(`This account period already belongs to deal ${prior.deal_id} (${prior.statement_id}). It was not duplicated.`, 409);
+    if (prior && (prior.account_id !== accountId || prior.period_start !== x.period_start || prior.period_end !== x.period_end))
+      throw new AppError("The same file now reads as a different account or period. Nothing was changed; review manually.", 409);
+    let statementId = prior?.statement_id ?? `STM-${short}-${last4}-${x.period_end.slice(0, 7).replace("-", "")}`;
+    if (!prior && allStatements.some((s) => s.statement_id === statementId)) statementId += `-${x.period_end.slice(8)}-${sha.slice(0, 4)}`;
+
+    const existing = (await repo.find("Transactions", { statement_id: statementId })).map(toTransaction);
+    const seen = new Map<string, number>();
+    const candidates: Transaction[] = rows.map((t) => {
+      const amount = t.direction === "credit" ? Math.abs(t.amount!) : -Math.abs(t.amount!);
+      const key = `${t.date}|${norm(t.description)}|${amount.toFixed(2)}`;
+      const occurrence = (seen.get(key) ?? 0) + 1; seen.set(key, occurrence);
+      const s = suggest(t.description, amount);
+      const flags = [s.reviewFlag, t.confidence !== "high" ? "Low extraction confidence: verify against the PDF." : "", t.page === null ? "Page number not determined." : ""].filter(Boolean);
+      return {
+        tx_id: stableId("TX", statementId, key, String(occurrence)), statement_id: statementId, deal_id: dealId, account_id: accountId,
+        date: t.date!, description: t.description, amount, direction: t.direction!, pdf_section: t.section ?? "", pdf_page: t.page, check_number: t.check_number ?? "",
+        category: LABEL[s.key], classification: LABEL[s.key], original_classification: LABEL[s.key], review_flag: flags.length ? `REVIEW: ${flags.join(" ")}` : "",
+        extraction_confidence: t.confidence, source_text: t.source_text, created_at: now, updated_at: now, running_balance: t.running_balance,
+      };
+    });
+    const { added, notFoundAgain } = matchExisting(existing, candidates);
+    const used = new Set(existing.map((t) => t.tx_id));
+    for (const t of added) { let n = 1; while (used.has(t.tx_id)) t.tx_id = stableId("TX", statementId, t.tx_id, String(++n)); used.add(t.tx_id); }
+
+    const checks: StatementChecks = {
+      statement_id: statementId,
+      sections: x.summary_sections.map((s) => ({ label: s.label, sections: s.transaction_sections, count: s.count, amount: s.amount === null ? null : Math.abs(s.amount) })),
+      daily_balances: Object.fromEntries(x.daily_balances.filter((d) => isDate(d.date)).map((d) => [d.date, d.balance])),
+      bank_average_balance: x.bank_average_balance,
+      summary_tx_count: x.summary_sections.length && x.summary_sections.every((s) => s.count !== null) ? x.summary_sections.reduce((a, s) => a + s.count!, 0) : null,
+      extraction_warnings: [...errors, ...notFoundAgain.map((t) => `Stored row ${t.tx_id} (${t.date} ${t.description} ${t.amount}) was not found on reprocessing. It was kept.`)].slice(0, 200),
+    };
+    const statement: Statement = {
+      statement_id: statementId, deal_id: dealId, account_id: accountId, period_start: x.period_start, period_end: x.period_end,
+      opening_balance: prior?.opening_balance ?? x.opening_balance, closing_balance: prior?.closing_balance ?? x.closing_balance,
+      pdf_filename: prior?.pdf_filename || filename, drive_file_id: stored.id, drive_link: stored.link, page_count: x.page_count,
+      tx_count: existing.length + added.length, status: "", processed_at: now, file_sha256: sha,
+    };
+    const priorChecks = (await repo.find("Statement_Checks", { statement_id: statementId })).map(toChecks)[0];
+    const merged = [...existing, ...added];
+    const recon = reconcile(statement, merged, checks);
+    // never let a reprocess damage a statement that already reconciles
+    if (prior && added.length && reconcile(prior, existing, priorChecks).balance === "pass" && recon.balance !== "pass")
+      throw new AppError(`Reprocessing found ${added.length} row(s) that would break an already reconciled statement. Nothing was changed.`, 409);
+
+    if (!account) await repo.create("Accounts", [{ account_id: accountId, merchant_id: merchantId, bank_name: x.bank_name ?? "", account_last4: last4, account_holder: x.account_holder ?? "", created_at: now }]);
+    statement.status = recon.status === "PASS" && !errors.length ? "extracted" : "needs review";
+    // statement row first (as incomplete) so a partial failure is visible and a re-run completes it
+    await repo.upsert("Statements", [{ ...statement, status: "processing" }]);
+    await repo.create("Transactions", added);
+    await repo.upsert("Statement_Checks", [fromChecks(checks)]);
+    await repo.update("Statements", [{ id: statementId, set: { status: statement.status } }]);
+    await audit(repo, actor, [{ entity_type: "statement", entity_id: statementId, action: prior ? "reprocessed" : "extracted", new_value: `${added.length} added, ${existing.length} existing, ${errors.length} warning(s), ${recon.status}` }]);
+    await finish(statement.status === "extracted" ? "completed" : "needs review", statementId, errors.join("\n"));
+    return { filename, statementId, added: added.length, alreadyPresent: candidates.length - added.length, warnings: checks.extraction_warnings, reconciliation: recon.status };
+  } catch (e) {
+    await finish("failed", "", e instanceof Error ? e.message : String(e)).catch(() => {});
+    throw e;
+  }
+}

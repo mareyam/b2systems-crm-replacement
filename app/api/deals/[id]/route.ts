@@ -1,0 +1,14 @@
+import { z } from "zod";
+import { body, handle, actorOf } from "@/lib/server/api";
+import { repo } from "@/lib/server/context";
+import { audit } from "@/lib/server/audit";
+import { DEAL_STATUSES } from "@/lib/server/validation";
+import { notFound } from "@/lib/server/errors";
+export const PATCH = handle(async (req, ctx: { params: Promise<{ id: string }> }) => {
+  const { id } = await ctx.params;
+  const input = await body(req, z.object({ status: z.enum(DEAL_STATUSES), expectedUpdatedAt: z.string() }));
+  const r = repo(), old = await r.get("Deals", id);
+  if (!old) throw notFound("Deal");
+  await r.update("Deals", [{ id, set: { status: input.status, updated_at: new Date().toISOString() }, expect: { updated_at: input.expectedUpdatedAt } }]);
+  await audit(r, actorOf(req), [{ entity_type: "deal", entity_id: id, action: "status changed", old_value: old.status, new_value: input.status }]);
+});

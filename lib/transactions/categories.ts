@@ -1,0 +1,13 @@
+export const CATEGORIES = [
+  ["true_revenue", "True business revenue"], ["check_deposit", "Check deposits"], ["transfer", "Transfers"],
+  ["loan_proceeds", "Loan proceeds"], ["funding_payment", "Existing funding payments"], ["loan_repayment", "Loan repayments"],
+  ["supplier", "Supplier payments"], ["payroll", "Payroll"], ["taxes", "Taxes"], ["insurance", "Insurance"],
+  ["processor_fees", "Processor fees"], ["credit_card", "Credit card payments"], ["nsf", "NSF fees"],
+  ["overdraft", "Overdraft fees"], ["other_expense", "Other expenses"], ["excluded_credit", "Excluded credit"], ["unclassified", "Unclassified"],
+] as const;
+export type CategoryKey = (typeof CATEGORIES)[number][0];
+export const LABEL = Object.fromEntries(CATEGORIES) as Record<CategoryKey, string>;
+export const CREDIT_KEYS: CategoryKey[] = ["true_revenue", "check_deposit", "transfer", "loan_proceeds", "excluded_credit", "unclassified"];
+export const DEBIT_KEYS: CategoryKey[] = ["funding_payment", "loan_repayment", "supplier", "payroll", "taxes", "insurance", "processor_fees", "credit_card", "nsf", "overdraft", "transfer", "other_expense", "unclassified"];
+export const REVENUE_KEYS: CategoryKey[] = ["true_revenue", "check_deposit"];
+export const allowedFor = (amount: number) => (amount > 0 ? CREDIT_KEYS : DEBIT_KEYS);
