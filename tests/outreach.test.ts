@@ -81,3 +81,13 @@ describe("sending to a lender", () => {
     await sendOutreach(repo, fake(), "me@x.com", input); // a failed try does not block a retry
   });
 });
+
+describe("fields typed at the top of the pop-up", () => {
+  it("fill the email automatically and clear the brackets", () => {
+    const empty = buildEmail(ctx, "Kapitus"), full = buildEmail(ctx, "Kapitus", { name: "Maryam", amount: "$150,000", purpose: "Equipment" });
+    expect(hasPlaceholder(empty.body)).toBe(true);
+    expect(full.body).toContain("Amount requested: $150,000"); expect(full.body).toContain("Use of funds: Equipment"); expect(full.body.trim().endsWith("Maryam")).toBe(true);
+    expect(hasPlaceholder(full.body)).toBe(false);
+    expect(buildEmail(ctx, "K", { amount: "  " }).body).toContain("[add amount]");
+  });
+});

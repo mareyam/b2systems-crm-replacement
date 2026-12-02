@@ -12,7 +12,9 @@ const monthName = (m: string) => new Date(m + "-01T00:00:00Z").toLocaleDateStrin
 /** Text in [square brackets] is something the sender still has to fill in. Sending is blocked until none is left. */
 export const hasPlaceholder = (text: string) => /\[[^\]]+\]/.test(text);
 
-export function buildEmail(c: EmailContext, lender: string) {
+export interface EmailFill { name?: string; amount?: string; purpose?: string }
+/** `fill` holds what the sender types at the top of the pop-up; anything empty stays as a [bracket] to fill in. */
+export function buildEmail(c: EmailContext, lender: string, fill: EmailFill = {}) {
   const place = [c.city, c.state].filter(Boolean).join(", ");
   const merchant = [
     `Business: ${c.legalName}${c.tradeName && c.tradeName !== c.legalName ? ` (DBA ${c.tradeName})` : ""}`,
@@ -32,7 +34,7 @@ export function buildEmail(c: EmailContext, lender: string) {
   const loans = c.positions.length
     ? c.positions.map((p) => `- ${p.name}: ${usd(p.payment)} ${p.frequency}, about ${usd(p.monthly)} a month`)
     : ["- No existing loans or advances found on the statements"];
-  const name = c.senderName.trim() || "[Your name]";
+  const name = fill.name?.trim() || c.senderName.trim() || "[Your name]";
   const body = [
     `Hi ${lender} team,`,
     "",
@@ -48,8 +50,8 @@ export function buildEmail(c: EmailContext, lender: string) {
     ...loans,
     "",
     "FUNDING REQUEST",
-    "- Amount requested: [add amount]",
-    "- Use of funds: [add purpose]",
+    `- Amount requested: ${fill.amount?.trim() || "[add amount]"}`,
+    `- Use of funds: ${fill.purpose?.trim() || "[add purpose]"}`,
     "",
     "The application and bank statements are ready. Reply here and we will send them.",
     "",
