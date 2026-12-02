@@ -10,7 +10,7 @@ export default async function Settings() {
   try { schema = await repo().schemaStatus(); } catch (e) { error = e instanceof Error ? e.message : String(e); }
   return <><PageHeader title="Settings" />
     <Panel title="Google integration and API configuration" desc="Only presence is shown. Secrets stay on the server.">
-      <Table head={["Item", "Status"]} rows={[["Data backend", backend() === "local" ? "Local test mode" : "Google"], ["Google authentication", backend() === "local" ? "not used" : <span key="a">{state(!!googleAuthMode())} {googleAuthMode()}</span>], ["Spreadsheet", state(!!spreadsheetId())], ["Drive folder", state(!!process.env.GOOGLE_DRIVE_FOLDER_ID)], ["Extraction provider", x.label], [`${x.label} API key`, state(x.configured)], ["Extraction model", x.model], ["App password", state(!!process.env.APP_PASSWORD)]]} />
+      <Table head={["Item", "Status"]} rows={[["Data backend", backend() === "local" ? "Local test mode" : "Google"], ["Google authentication", backend() === "local" ? "not used" : <span key="a">{state(!!googleAuthMode())} {googleAuthMode()}</span>], ["Spreadsheet", state(!!spreadsheetId())], ["Drive folder", state(!!process.env.GOOGLE_DRIVE_FOLDER_ID)], ["Extraction provider", x.label], [`${x.label} API key`, state(x.configured)], ["Extraction model", x.model]]} />
       {missing.length > 0 && <div className="err">Missing: {missing.join(", ")}</div>}
     </Panel>
     <Panel title="Spreadsheet connection and schema" desc="Setup only creates missing tabs and appends missing columns on the right. It never deletes, reorders or overwrites data.">
