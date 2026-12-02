@@ -10,7 +10,7 @@ const cell = (g: Grid, r: number, c: number) => g[r]?.[c];
 const FIELDS: [RegExp, string][] = [
   [/^MONTHLY GROSS REVENUE/i, "revenue"], [/^TIME IN BUSINESS/i, "tib"], [/^CREDIT SCORE/i, "credit"], [/^NSF MAX/i, "nsf"],
   [/^POSITIONS \(MIN/i, "posMin"], [/^POSITIONS \(MAX/i, "posMax"], [/^DAILY BALANCE/i, "adb"], [/^AVERAGE NUMBER OF TRANS/i, "avgTx"],
-  [/^RESTRICTED INDUSTR/i, "industry"], [/^ADDITIONAL NOTES/i, "notes"], [/^FUND PRIOR DEFAULTS/i, "defaults"],
+  [/^RESTRICTED INDUSTR/i, "industry"], [/^ADDITIONAL NOTES/i, "notes"], [/^FUND PRIOR DEFAULTS/i, "defaults"], [/^APPLICATION SUBMISSION/i, "submission"],
 ];
 
 export interface ImportResult { lenders: Lender[]; warnings: string[] }
@@ -51,6 +51,8 @@ export function parseCriteria(criteria: Grid, noTrucking: unknown[][] = []): Imp
     const extra = text(first("notes", c)); if (extra) notes.push(`Notes: ${extra.slice(0, 1200)}`);
     const defaults = text(first("defaults", c)); if (defaults) notes.push(`Prior defaults / other: ${defaults.slice(0, 600)}`);
 
+    const subRow = (rowOf.submission ?? [])[0];
+    const submission = subRow === undefined ? "" : [text(cell(criteria, subRow, c)), text(criteria[subRow + 1]?.[0]) === "" ? text(cell(criteria, subRow + 1, c)) : ""].filter(Boolean).join("\n");
     const restricted: string[] = [];
     const hit = ntKeys.find((n) => n.key && (slug(name) === n.key || slug(name).startsWith(n.key + " ") || n.key.startsWith(slug(name) + " ")));
     if (hit && !hit.conditional) restricted.push("trucking");
@@ -66,7 +68,7 @@ export function parseCriteria(criteria: Grid, noTrucking: unknown[][] = []): Imp
       max_negative_days: "",
       max_existing_positions: num(first("posMax", c)),
       restricted_industries: restricted.join(", "), allowed_states: "", min_funding: "", max_funding: "",
-      source_note: notes.join(" | ").slice(0, 4000),
+      source_note: notes.join(" | ").slice(0, 4000), submission_info: submission,
     } as Lender);
   }
   const names = ntKeys.filter((n) => !out.some((l) => { const k = slug(l.lender_name); return k === n.key || k.startsWith(n.key + " ") || n.key.startsWith(k + " "); }));

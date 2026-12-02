@@ -45,10 +45,12 @@ export interface Lender {
   lender_id: string; lender_name: string; min_monthly_revenue: string; min_time_in_business_months: string;
   min_credit_score: string; min_avg_daily_balance: string; max_nsf_per_month: string; max_negative_days: string;
   max_existing_positions: string; restricted_industries: string; allowed_states: string; min_funding: string; max_funding: string; source_note: string;
+  /** Where applications go (emails and portals) as written on the criteria sheet. Not a column of the Lenders tab. */
+  submission_info?: string;
 }
 export type MatchStatus = "Eligible" | "Potentially eligible / needs review" | "Ineligible";
 export interface LenderMatch {
-  lender_id: string; lender_name: string; status: MatchStatus; met: string[]; notMet: string[]; missing: string[];
+  lender_id: string; lender_name: string; status: MatchStatus; met: string[]; notMet: string[]; missing: string[]; emails: string[]; portal: string;
   matchReasons: string[]; rejectionReasons: string[]; source_note: string; min_funding: string; max_funding: string;
 }
 export interface ExtractionReview {

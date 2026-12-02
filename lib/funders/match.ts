@@ -1,9 +1,10 @@
 import type { Merchant } from "@/types";
 import { US_STATES } from "@/lib/submit-options";
+import { extractEmails } from "@/lib/outreach/template";
 
-export interface FunderRow { funder_id: string; name: string; active: string; vetted: string; tier: string; funding_range: string; term_range: string; country: string; states_any: string; states_none: string; restricted_industries: string; entity_rule: string; entity_types: string; credit_score: string }
+export interface FunderRow { published_email?: string; website?: string; funder_id: string; name: string; active: string; vetted: string; tier: string; funding_range: string; term_range: string; country: string; states_any: string; states_none: string; restricted_industries: string; entity_rule: string; entity_types: string; credit_score: string }
 export type FunderStatus = "Eligible" | "Needs review" | "Ineligible";
-export interface FunderMatch { funder_id: string; name: string; status: FunderStatus; active: boolean; vetted: boolean; tier: string; met: string[]; notMet: string[]; missing: string[]; notes: string[] }
+export interface FunderMatch { funder_id: string; name: string; status: FunderStatus; active: boolean; vetted: boolean; tier: string; met: string[]; notMet: string[]; missing: string[]; notes: string[]; emails: string[]; portal: string }
 
 const list = (v: string) => v.split(/,\s*/).map((x) => x.trim()).filter(Boolean);
 const stateName = (s: string) => { const t = s.trim(); return US_STATES.find(([c, n]) => c.toLowerCase() === t.toLowerCase() || n.toLowerCase() === t.toLowerCase())?.[1] ?? t; };
@@ -31,7 +32,7 @@ export function matchFunder(f: FunderRow, m: Merchant): FunderMatch {
   if (f.funding_range.trim()) notes.push(`Funding range ${f.funding_range} not checked: no requested amount is recorded.`);
   if (f.term_range.trim()) notes.push(`Term range ${f.term_range} not checked: no requested term is recorded.`);
   const status: FunderStatus = notMet.length ? "Ineligible" : missing.length ? "Needs review" : "Eligible";
-  return { funder_id: f.funder_id, name: f.name, status, active: f.active === "yes", vetted: f.vetted.toLowerCase() === "vetted", tier: f.tier, met, notMet, missing, notes };
+  return { funder_id: f.funder_id, name: f.name, status, active: f.active === "yes", vetted: f.vetted.toLowerCase() === "vetted", tier: f.tier, met, notMet, missing, notes, emails: extractEmails(f.published_email ?? ""), portal: f.website ?? "" };
 }
 
 /** Lenders from the criteria workbook whose name says they should not receive deals (inactive, don't send, expired, paused, on hold). */

@@ -9,6 +9,7 @@ import { ActionButton, StatusSelect } from "@/components/actions";
 import { Uploader } from "@/components/upload";
 import { fmt, fmtDate } from "@/lib/money";
 import { MergeDeal } from "@/components/merge-deal";
+import { ghlConfig, ghlConfigured } from "@/lib/server/ghl";
 import { FunderMatches } from "@/components/funder-matches";
 import { RevenueChart } from "@/components/revenue-chart";
 import { buildChartSeries } from "@/lib/underwriting/series";
@@ -58,6 +59,12 @@ export default async function Deal({ params, searchParams }: { params: Promise<{
   put("revenue", g("true_monthly_revenue")); put("tib", m.time_in_business_months ? Number(m.time_in_business_months) / 12 : null); put("credit", Number(m.credit_score) || null);
   put("nsf", u.months.length ? Math.max(0, ...nsfByMonth.values()) : null); put("posMin", u.months.length ? positionsN : null); put("posMax", u.months.length ? positionsN : null);
   put("adb", g("average_daily_balance")); put("avgTx", d.transactions.length ? d.transactions.length / monthsN : null);
+  const ghl = ghlConfig();
+  const outreach = (await repo().find("Lender_Outreach", { deal_id: d.deal.deal_id }).catch(() => [])).filter((r) => r.status === "sent").sort((a, b) => a.sent_at.localeCompare(b.sent_at));
+  const emailSetup = { dealId: d.deal.deal_id, from: ghl.from, configured: ghlConfigured(), sent: Object.fromEntries(outreach.map((r) => [r.lender_key, { at: r.sent_at, to: r.to_email }])),
+    ctx: { legalName: m.legal_name, tradeName: m.trade_name ?? "", industry: m.industry, city: m.city ?? "", state: m.state, tibYears: m.time_in_business_months ? Number(m.time_in_business_months) / 12 : null, owner: m.owner, creditScore: m.credit_score,
+      months: u.months, monthlyRevenue: g("true_monthly_revenue"), avgDailyBalance: g("average_daily_balance"), nsfCount: u.months.length ? g("nsf_count") : null, negativeDays: u.months.length ? g("negative_balance_days") : null,
+      positions: d.positions.filter((p) => ["confirmed", "suspected"].includes(p.verification_status)).map((p) => ({ name: p.funder_name, payment: p.payment_amount, frequency: p.frequency, monthly: p.est_monthly_repayment })), senderName: ghl.senderName } };
   const maxBar = Math.max(1, ...u.monthly.flatMap((x) => [x.revenue, x.expenses]));
   const first = d.statements[0], last = d.statements[d.statements.length - 1];
 
@@ -99,7 +106,7 @@ export default async function Deal({ params, searchParams }: { params: Promise<{
       </aside>
     </div>
 
-    <FunderMatches b2={d.funderMatches} alex={d.matches} />
+    <FunderMatches b2={d.funderMatches} alex={d.matches} setup={emailSetup} />
 
     {(d.issues.length > 0 || d.reviews.some((r) => r.status === "open")) && <section className="dd-ws" id="needs-review"><Issues issues={d.issues} /><Reviews reviews={d.reviews} /></section>}
 

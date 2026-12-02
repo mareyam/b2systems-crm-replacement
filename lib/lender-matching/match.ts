@@ -1,5 +1,6 @@
 import type { Lender, LenderMatch, Merchant } from "@/types";
 import type { Underwriting } from "@/lib/underwriting/metrics";
+import { extractEmails, extractUrls } from "@/lib/outreach/template";
 
 const blank = (v: string) => !v || /^(n\/?a|none|-|—)$/i.test(v.trim());
 export const parseNumber = (v: string): number | null => {
@@ -57,7 +58,7 @@ export function matchLender(l: Lender, merchant: Merchant, u: Underwriting, posi
   if (months && !reconciled) review.push("One or more statements are not reconciled");
   const status = notMet.length ? "Ineligible" : missing.length || review.length ? "Potentially eligible / needs review" : "Eligible";
   return {
-    lender_id: l.lender_id, lender_name: l.lender_name, status, met, notMet, missing: [...missing, ...review],
+    lender_id: l.lender_id, lender_name: l.lender_name, status, met, notMet, emails: extractEmails(l.submission_info ?? ""), portal: extractUrls(l.submission_info ?? "")[0] ?? "", missing: [...missing, ...review],
     matchReasons: status === "Eligible" ? [`Meets all ${specified} recorded criteria (not an approval)`] : met.length && status !== "Ineligible" ? [`Meets ${met.length} of ${specified} recorded criteria`] : [],
     rejectionReasons: notMet, source_note: l.source_note, min_funding: l.min_funding, max_funding: l.max_funding,
   };

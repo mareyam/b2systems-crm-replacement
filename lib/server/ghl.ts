@@ -1,0 +1,36 @@
+import { AppError } from "./errors";
+
+/** Settings come from the server environment only; the token never reaches the browser. */
+export const ghlConfig = () => ({ token: process.env.GHL_API_TOKEN?.trim() ?? "", locationId: process.env.GHL_LOCATION_ID?.trim() ?? "", from: process.env.GHL_SENDER_EMAIL?.trim() ?? "", senderName: process.env.GHL_SENDER_NAME?.trim() ?? "" });
+export const ghlConfigured = () => { const c = ghlConfig(); return !!(c.token && c.locationId && c.from); };
+
+export interface Ghl {
+  upsertContact(i: { email: string; name: string; companyName: string; tags: string[] }): Promise<{ id: string }>;
+  sendEmail(i: { contactId: string; to: string; subject: string; html: string; from: string }): Promise<{ conversationId: string; messageId: string }>;
+}
+
+const BASE = "https://services.leadconnectorhq.com";
+/** GoHighLevel API v2: contacts and the Conversations email endpoint. `doFetch` can be replaced in tests. */
+export function ghlClient(doFetch: typeof fetch = fetch, cfg = ghlConfig()): Ghl {
+  if (!cfg.token || !cfg.locationId) throw new AppError("GoHighLevel is not set up. Add GHL_API_TOKEN, GHL_LOCATION_ID and GHL_SENDER_EMAIL to the server settings.", 503);
+  const call = async (path: string, body: unknown) => {
+    for (let attempt = 0; ; attempt++) {
+      const res = await doFetch(`${BASE}${path}`, { method: "POST", headers: { Authorization: `Bearer ${cfg.token}`, Version: "2021-07-28", "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify(body) });
+      if (res.status === 429 && attempt < 2) { await new Promise((r) => setTimeout(r, 1500 * (attempt + 1))); continue; }
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new AppError(`GoHighLevel said no (${res.status}): ${String(data?.message ?? data?.error ?? res.statusText).slice(0, 300)}`, 502);
+      return data;
+    }
+  };
+  return {
+    async upsertContact(i) {
+      const d = await call("/contacts/upsert", { locationId: cfg.locationId, email: i.email, name: i.name, companyName: i.companyName, tags: i.tags });
+      const id = d?.contact?.id; if (!id) throw new AppError("GoHighLevel did not return a contact.", 502);
+      return { id };
+    },
+    async sendEmail(i) {
+      const d = await call("/conversations/messages", { type: "Email", contactId: i.contactId, emailTo: i.to, emailFrom: cfg.senderName ? `${cfg.senderName} <${i.from}>` : i.from, subject: i.subject, html: i.html });
+      return { conversationId: String(d?.conversationId ?? ""), messageId: String(d?.messageId ?? d?.emailMessageId ?? "") };
+    },
+  };
+}
