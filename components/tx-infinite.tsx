@@ -33,7 +33,7 @@ export function TxInfinite({ dealId, base, initial, total, stmt, q, ty }: { deal
       <div className="tx-a"><b className={t.credit ? "cr" : ""}>{t.amount}</b><small>{t.label}</small></div><i className="tx-ch">⌃</i></summary>
       <div className="tx-d">
         <div className="tx-g4"><div><small>DATE</small><b>{t.date}</b></div><div><small>DIRECTION</small><b>{t.credit ? "Credit" : "Debit"}</b></div><div><small>ACCOUNT</small><b>{t.bank} · •••• {t.last4}</b></div><div><small>BALANCE AFTER</small><b>{t.balanceAfter}</b></div></div>
-        <div className="tx-c"><div><small>CLASSIFICATION</small><b>{t.label}</b>{t.flag ? <em>{t.flag}</em> : null}</div>{!t.credit && <AssignButton txId={t.id} expected={t.classification} assigned={t.assigned} />}</div>
+        <div className="tx-c"><div><small>CLASSIFICATION</small><b>{t.label}</b>{t.flag ? <em>{t.flag}</em> : null}</div>{!t.credit && !t.zero && <AssignButton txId={t.id} expected={t.classification} assigned={t.assigned} />}</div>
         <div className="tx-s"><span className="tx-bank">▦</span><div><small>SOURCE STATEMENT</small><b>{t.statementLabel}</b></div><Link href={`${base}?stmt=${encodeURIComponent(t.statementId)}&stab=overview`}>Open statement ↗</Link></div>
       </div></details>)}
     {!done && <div ref={sentinel} className="tx-load">{loading ? <><span className="spin" />Loading more transactions…</> : err ? <button onClick={() => { setErr(""); void more(); }}>Couldn&apos;t load more. Retry</button> : <span className="m">Scroll for more</span>}</div>}

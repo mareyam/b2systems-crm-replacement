@@ -93,3 +93,19 @@ describe("audit fixes", () => {
     expect(await repo.find("Deal_Status_History", { deal_id: "D" })).toHaveLength(1);
   });
 });
+
+describe("zero-dollar rows", () => {
+  it("are kept by the statement reader's validation, not rejected as an invalid amount", async () => {
+    const { normalise } = await import("@/lib/bank-statements/ingest");
+    const row = (amount: number | null, direction: "debit" | "credit" | null) => ({ date: "2026-08-31", description: "ADP TX/FINCL SVC", amount, direction, section: "", page: 1, check_number: null, running_balance: null, confidence: "high", source_text: "ADP TX/FINCL SVC -$0.00" });
+    const x = { transactions: [row(0, "debit"), row(0, null), row(null, "debit"), row(12.5, null)], warnings: [], summary_sections: [], daily_balances: [] } as never;
+    const r = normalise(x);
+    expect(r.rows).toHaveLength(2);
+    expect(r.rejected.map((j) => j.problem)).toEqual(["amount", "credit/debit direction"]);
+  });
+  it("do not count as duplicates of each other", async () => {
+    const { findDuplicates } = await import("@/lib/reconciliation/reconcile");
+    expect(findDuplicates([tx("2026-08-27", "ADP Tax", 0), tx("2026-08-27", "ADP Tax", 0)])).toHaveLength(0);
+    expect(findDuplicates([tx("2026-08-27", "ADP Tax", -5), tx("2026-08-27", "ADP Tax", -5)])).toHaveLength(1);
+  });
+});

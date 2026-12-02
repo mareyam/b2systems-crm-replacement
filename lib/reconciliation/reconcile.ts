@@ -23,6 +23,7 @@ export function dailySeries(s: Statement, txs: Transaction[], checks?: Statement
 export function findDuplicates(txs: Transaction[]) {
   const g = new Map<string, Transaction[]>();
   for (const t of txs) {
+    if (t.amount === 0) continue; // $0.00 lines move no money, so repeats are not duplicates
     const k = `${t.date}|${t.description}|${t.amount.toFixed(2)}|${t.check_number}`;
     g.set(k, [...(g.get(k) ?? []), t]);
   }

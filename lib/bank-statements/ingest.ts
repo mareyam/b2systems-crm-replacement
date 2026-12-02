@@ -20,7 +20,7 @@ export function normalise(x: Extraction) {
   const rows: Extraction["transactions"] = [];
   const rejected: { row: Extraction["transactions"][number]; problem: string }[] = [];
   x.transactions.forEach((t, i) => {
-    const problem = !isDate(t.date) ? "date" : t.amount === null || !(Math.abs(t.amount) > 0) ? "amount" : !t.direction ? "credit/debit direction" : null;
+    const problem = !isDate(t.date) ? "date" : t.amount === null || !Number.isFinite(t.amount) ? "amount" : !t.direction && t.amount !== 0 ? "credit/debit direction" : null;
     if (problem) rejected.push({ row: t, problem });
     if (problem) errors.push(`Row ${i + 1} (page ${t.page ?? "?"}) not saved: missing or invalid ${problem}. Source: ${t.source_text}`);
     else rows.push(t);
@@ -110,14 +110,14 @@ async function processStatement(
     const existing = (await repo.find("Transactions", { statement_id: statementId })).map(toTransaction);
     const seen = new Map<string, number>();
     const candidates: Transaction[] = rows.map((t) => {
-      const amount = t.direction === "credit" ? Math.abs(t.amount!) : -Math.abs(t.amount!);
+      const mag = Math.abs(t.amount!), amount = mag === 0 ? 0 : t.direction === "credit" ? mag : -mag; // a $0.00 line (for example an ACH authorisation) is kept, with no sign
       const key = `${t.date}|${norm(t.description)}|${amount.toFixed(2)}`;
       const occurrence = (seen.get(key) ?? 0) + 1; seen.set(key, occurrence);
       const s = suggest(t.description, amount);
       const flags = [s.reviewFlag, t.confidence !== "high" ? "Low extraction confidence: verify against the PDF." : "", t.page === null ? "Page number not determined." : ""].filter(Boolean);
       return {
         merchant_id: merchantId, tx_id: stableId("TX", statementId, key, String(occurrence)), statement_id: statementId, deal_id: dealId, account_id: accountId,
-        date: t.date!, description: t.description, amount, direction: t.direction!, pdf_section: t.section ?? "", pdf_page: t.page, check_number: t.check_number ?? "",
+        date: t.date!, description: t.description, amount, direction: t.direction ?? "debit", pdf_section: t.section ?? "", pdf_page: t.page, check_number: t.check_number ?? "",
         category: LABEL[s.key], classification: LABEL[s.key], original_classification: LABEL[s.key], review_flag: flags.length ? `REVIEW: ${flags.join(" ")}` : "",
         extraction_confidence: t.confidence, source_text: t.source_text, created_at: now, updated_at: now, running_balance: t.running_balance,
       };

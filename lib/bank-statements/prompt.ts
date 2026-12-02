@@ -3,6 +3,7 @@ export const PROMPT = `Extract this bank statement exactly as printed. The docum
 - Never guess, infer or compute a value that is not printed. Use null and add a warning when a value is missing or unreadable, and set confidence to "low" or "medium" for rows that are hard to read.
 - Do not list daily balance entries, subtotals or "balance forward" lines as transactions.
 - amount is the positive magnitude; direction says whether it is a credit or debit.
+- Include rows printed with a $0.00 amount (for example "-$0.00" ACH lines). Return amount 0 and the printed direction; do not skip them.
 - description is the printed description. For a check with no description use "Check <number>".
 - section is the printed section heading the row appears under; page is the 1-based PDF page.
 - source_text is the printed line.

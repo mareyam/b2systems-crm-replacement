@@ -28,11 +28,12 @@ const TOP: Item[] = [
   { label: "Deals", icon: ICON.deals, href: "/deals" }, { label: "Funders", icon: ICON.funders, href: "/funders" },
 ];
 const GROUPS: { label: string; icon: ReactNode; items: Item[] }[] = [
+  { label: "Criteria", icon: ICON.credits, items: [{ label: "Criteria", icon: ICON.credits, href: "/criteria" }, { label: "Dashboard", icon: ICON.dash, href: "/criteria/dashboard" }, { label: "Don't fund trucking", icon: ICON.tx, href: "/criteria/trucking" }] },
   { label: "Contacts", icon: ICON.contacts, items: [{ label: "Merchants", icon: ICON.merchants, href: "/merchants" }, { label: "Applicants", icon: ICON.applicants, href: "/applicants" }] },
 ];
 
 function Row({ it, path, sub }: { it: Item; path: string; sub?: boolean }) {
-  const on = it.href ? (it.href === "/" ? path === "/" : path.startsWith(it.href)) : false;
+  const on = it.href ? (it.href === "/" || it.href === "/criteria" ? path === it.href : path.startsWith(it.href)) : false;
   const cls = `sb-row${sub ? " sub" : ""}${on ? " on" : ""}${it.href ? "" : " soon"}`;
   const body = <>{it.icon}<span>{it.label}</span>{!it.href && <em>Soon</em>}</>;
   return it.href ? <Link href={it.href} className={cls}>{body}</Link> : <span className={cls} aria-disabled title="Not built yet">{body}</span>;
@@ -40,7 +41,7 @@ function Row({ it, path, sub }: { it: Item; path: string; sub?: boolean }) {
 
 export function Nav() {
   const path = usePathname();
-  const [open, setOpen] = useState<Record<string, boolean>>({ Contacts: true });
+  const [open, setOpen] = useState<Record<string, boolean>>({ Contacts: true, Criteria: true });
   return (
     <aside className="sidebar">
       <div className="sb-brand"><span className="sb-logo">B2</span><span>SYSTEMS</span></div>
