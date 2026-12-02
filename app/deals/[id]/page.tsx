@@ -8,6 +8,7 @@ import { Badge, Issues, Panel, Table } from "@/components/ui";
 import { ActionButton, StatusSelect } from "@/components/actions";
 import { Uploader } from "@/components/upload";
 import { fmt, fmtDate } from "@/lib/money";
+import { FunderMatches } from "@/components/funder-matches";
 import { RevenueChart } from "@/components/revenue-chart";
 import { buildChartSeries } from "@/lib/underwriting/series";
 import { TxInfinite } from "@/components/tx-infinite";
@@ -69,10 +70,7 @@ export default async function Deal({ params, searchParams }: { params: Promise<{
                 <ActionButton url={url} method="PATCH" body={{ status: "deal lost", expectedUpdatedAt: d.deal.updated_at }} label="Close as lost" /></div>}
               <div className="dd-tools"><div><span className="dd-sel">Match ▾</span><span className="dd-sel">Status ▾</span></div>
                 <div><ActionButton url={url} method="PATCH" body={{ status: "deal lost", expectedUpdatedAt: d.deal.updated_at }} label="Close as lost" /><button className="btn" disabled title="Funder submission is not built yet">Submit funders</button></div></div>
-              <div className="dd-meta"><span>Showing {Math.min(ranked.length, 10)} of {ranked.length} funders</span><span>0 of {ranked.length} selected for submission</span></div>
-              <div className="dd-ftable"><table><thead><tr><th>Rank</th><th>Name</th><th>Match</th><th>Reason</th></tr></thead><tbody>
-                {ranked.slice(0, 10).map((x, k) => <tr key={x.lender_id}><td>{k + 1}</td><td><span className="mcell"><span className="av">{x.lender_name.charAt(0)}</span><span><b>{x.lender_name}</b></span></span></td><td><Badge>{x.status}</Badge></td><td className="m">{[...x.rejectionReasons, ...x.missing, ...x.matchReasons][0] ?? "—"}</td></tr>)}
-              </tbody></table>{!ranked.length && <div className="dempty">No funders to show</div>}</div></div>}
+              <div className="dd-meta"><span>{d.funderMatches.filter((f) => f.status === "Eligible").length} B2 System Lenders and {d.matches.filter((m) => m.status === "Eligible").length} of Alex's Lenders are eligible.</span><a className="link" href="#funder-matches">See funders matching your criteria ›</a></div></div>}
           </div>; })}
       </section>
       <aside className="dd-side">
@@ -87,6 +85,8 @@ export default async function Deal({ params, searchParams }: { params: Promise<{
           <a className="dd-more" href="#workspace">More details</a></div>
       </aside>
     </div>
+
+    <FunderMatches b2={d.funderMatches} alex={d.matches} />
 
     <section id="workspace" className="dd-ws"><h2>Deal workspace</h2>
       <div className="bar"><StatusSelect url={url} value={d.deal.status} options={DEAL_STATUSES} extra={{ expectedUpdatedAt: d.deal.updated_at }} />
