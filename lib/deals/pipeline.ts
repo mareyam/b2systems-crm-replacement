@@ -16,6 +16,8 @@ export const STAGES = [
   { key: "deal lost", label: "Deal lost", dot: "#ec3f7c", statuses: ["declined", "closed", "deal lost"] },
 ] as const;
 export type Stage = (typeof STAGES)[number];
+/** A deal whose statements were moved into another deal. It is kept for history and hidden from lists. */
+export const isMerged = (status: string) => status.trim().toLowerCase() === "merged";
 const norm = (s: string) => s.trim().toLowerCase();
 export const stageOf = (status: string): Stage => STAGES.find((s) => (s.statuses as readonly string[]).includes(norm(status))) ?? STAGES[0];
 export const isClosed = (status: string) => ["deal won", "deal lost"].includes(stageOf(status).key);

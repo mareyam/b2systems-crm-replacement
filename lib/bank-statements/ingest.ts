@@ -74,7 +74,7 @@ async function processStatement(
   const sameFile = await repo.find("Statements", { file_sha256: sha });
   for (const s of sameFile) {
     const owner = (await repo.get("Deals", s.deal_id))?.merchant_id;
-    if (owner !== merchantId) throw new AppError("Duplicate file: this PDF is already recorded for a different merchant. Nothing was uploaded.", 409);
+    if (owner !== merchantId) throw new AppError(`Duplicate file: this PDF is already in deal ${s.deal_id}, which belongs to a different merchant. Nothing was uploaded. Open that deal and use "Merge into" to bring its statements here.`, 409);
     if (s.deal_id !== dealId) throw new AppError(`Duplicate file: this PDF is already on deal ${s.deal_id}. Nothing was uploaded.`, 409);
   }
   const done = sameFile.find((s) => s.status !== "processing");

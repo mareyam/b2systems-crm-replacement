@@ -8,6 +8,7 @@ import { Badge, Issues, Panel, Table } from "@/components/ui";
 import { ActionButton, StatusSelect } from "@/components/actions";
 import { Uploader } from "@/components/upload";
 import { fmt, fmtDate } from "@/lib/money";
+import { MergeDeal } from "@/components/merge-deal";
 import { FunderMatches } from "@/components/funder-matches";
 import { RevenueChart } from "@/components/revenue-chart";
 import { buildChartSeries } from "@/lib/underwriting/series";
@@ -33,6 +34,9 @@ export default async function Deal({ params, searchParams }: { params: Promise<{
   const { panel, tab = "summary", tp = "1", tq = "", ty = "", stmt, stab = "overview", sq = "" } = await searchParams;
   const d = await loadDeal(repo(), (await params).id);
   const history = (await repo().find("Deal_Status_History", { deal_id: d.deal.deal_id }).catch(() => [])) as unknown as { changed_at: string; old_status: string; new_status: string; changed_by: string; note: string }[];
+  const [allDeals, allMerchants] = await repo().listMany(["Deals", "Merchants"]);
+  const mname = new Map(allMerchants.map((x) => [x.merchant_id, x.legal_name]));
+  const mergeOptions = allDeals.filter((x) => x.deal_id !== d.deal.deal_id && x.status !== "merged").map((x) => ({ id: x.deal_id, label: `${mname.get(x.merchant_id) ?? x.merchant_id} · ${x.deal_id}` }));
   const id = encodeURIComponent(d.deal.deal_id), q = `?deal=${id}`, url = `/api/deals/${id}`, base = `/deals/${id}`;
   const u = d.underwriting, m = d.merchant, g = (n: string) => u.get(n);
   const stage = stageOf(d.deal.status), lost = stage.key === "deal lost";
@@ -51,7 +55,8 @@ export default async function Deal({ params, searchParams }: { params: Promise<{
 
   return <div className="dd">
     <nav className="dd-bc"><Link href="/deals">Deals</Link> <span>›</span> {m.legal_name}</nav>
-    <div className="dd-toprow"><h1 className="dd-title">{m.legal_name}</h1><div className="dd-ctl"><StatusSelect url={url} value={d.deal.status} options={DEAL_STATUSES} extra={{ expectedUpdatedAt: d.deal.updated_at }} /><Link className="btn" href={tabLink("statements")}>Add statements</Link><Link className="btn" href={`${base}/report`}>Report</Link><ActionButton url={`${url}/analysis`} label="Run analysis and save" primary /></div></div>
+    <div className="dd-toprow"><h1 className="dd-title">{m.legal_name}</h1><div className="dd-ctl"><StatusSelect url={url} value={d.deal.status} options={DEAL_STATUSES} extra={{ expectedUpdatedAt: d.deal.updated_at }} /><Link className="btn" href={tabLink("statements")}>Add statements</Link>{d.deal.status !== "merged" && <MergeDeal dealId={d.deal.deal_id} options={mergeOptions} />}<Link className="btn" href={`${base}/report`}>Report</Link><ActionButton url={`${url}/analysis`} label="Run analysis and save" primary /></div></div>
+    {d.deal.status === "merged" && <div className="dd-alert bad"><b>This deal was merged</b><span>{d.deal.source_ref}. Its statements and transactions now live in that deal; nothing was deleted.</span></div>}
     <div className="dd-grid">
       <section>
         <div className="dd-prog"><span>Steps</span>{!lost && <span>{cur + 1} of {STEPS.length}</span>}</div>

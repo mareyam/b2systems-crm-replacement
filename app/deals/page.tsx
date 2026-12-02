@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { repo } from "@/lib/server/context";
-import { STAGES, isClosed, stageOf } from "@/lib/deals/pipeline";
+import { STAGES, isClosed, isMerged, stageOf } from "@/lib/deals/pipeline";
 import type { Deal, Merchant } from "@/types";
 import { BoardFilters } from "@/components/board-filters";
 
@@ -13,7 +13,7 @@ export default async function Deals({ searchParams }: { searchParams: Promise<{ 
   const merchants = new Map((m0 as unknown as Merchant[]).map((m) => [m.merchant_id, m]));
   const lastChange = new Map<string, string>();
   for (const h of history) if (h.changed_at > (lastChange.get(h.deal_id) ?? "")) lastChange.set(h.deal_id, h.changed_at);
-  let deals = d0 as unknown as Deal[];
+  let deals = (d0 as unknown as Deal[]).filter((d) => !isMerged(d.status));
   const needle = q.trim().toLowerCase();
   if (needle) deals = deals.filter((d) => `${merchants.get(d.merchant_id)?.legal_name ?? ""} ${d.deal_id}`.toLowerCase().includes(needle));
   if (scope === "action") deals = deals.filter((d) => !isClosed(d.status));

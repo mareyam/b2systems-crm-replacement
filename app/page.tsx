@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { repo } from "@/lib/server/context";
 import { missingConfig } from "@/lib/server/env";
-import { isClosed, isLost, isOffer, isPending, isWon } from "@/lib/deals/pipeline";
+import { isClosed, isMerged, isLost, isOffer, isPending, isWon } from "@/lib/deals/pipeline";
 import type { Deal, Merchant } from "@/types";
 import { B2Chart } from "@/components/b2-chart";
 import { Banner, Filters, GettingStarted } from "@/components/dashboard-client";
@@ -41,7 +41,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const to = sp.to && period === "custom" ? sp.to : today;
   if (period === "custom" && !sp.from) from = iso(new Date(+now - 6 * 864e5));
   const [m0, d0, f0] = await Promise.all([repo().list("Merchants"), repo().list("Deals"), repo().list("Funders").catch(() => [])]);
-  const merchants = m0 as unknown as Merchant[], deals = d0 as unknown as Deal[];
+  const merchants = m0 as unknown as Merchant[], deals = (d0 as unknown as Deal[]).filter((d) => !isMerged(d.status));
   const fromMs = from ? Date.parse(from + "T00:00:00") : 0, toMs = Date.parse(to + "T23:59:59");
   const inRange = deals.filter((d) => { const t = Date.parse(d.created_at); return t >= fromMs && t <= toMs; });
   const mm = new Map(merchants.map((m) => [m.merchant_id, m]));
