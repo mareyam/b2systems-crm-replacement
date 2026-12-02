@@ -55,6 +55,15 @@ describe("audit fixes", () => {
     expect(u.get("avg_monthly_deposits")).toBe(5100);
   });
 
+  it("follows B2: unclassified credits and incoming wires count as revenue, a wire fee is an expense", () => {
+    expect(suggest("Wire Transfer From DUMMY FUNDING LLC", 2000).key).toBe("true_revenue");
+    expect(suggest("ONLINE TRANSFER FROM SAVINGS", 500).key).toBe("transfer");
+    const u = run([tx("2026-08-02", "POS CRE 0001 DUMMY_0001", 25), tx("2026-08-03", "Wire Transfer From DUMMY FUNDING LLC", 2000), tx("2026-08-04", "ONLINE TRANSFER FROM SAVINGS", 500), tx("2026-08-05", "Wire Transfer Fee", -15)]);
+    expect(u.get("true_monthly_revenue")).toBe(2025);
+    expect(u.get("monthly_expenses")).toBe(15);
+    expect(u.get("unresolved_credits")).toBe(25);
+  });
+
   it("keeps a collector-named payer unverified and a lender-named one suspected", () => {
     const rec = [1, 8, 15, 22].map((d) => tx(`2026-08-${String(d).padStart(2, "0")}`, "ATLAS RECOVERY ACH", -350));
     const cap = [1, 8, 15, 22].map((d) => tx(`2026-08-${String(d).padStart(2, "0")}`, "FAST CAPITAL FUNDING ACH", -200));

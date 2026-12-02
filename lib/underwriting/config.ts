@@ -1,6 +1,6 @@
 /** Application defaults used for flags and metrics. These are NOT lender requirements. */
 export const SETTINGS = {
-  lowBalanceThreshold: 1000,
+  lowBalanceThreshold: 500, // inferred: B2 shows 0 low-balance days where the lowest balance was $816, so its limit is below that
   revenueDeclinePct: 15,
   nsfPerMonth: 3,
   burdenMedium: 0.15,

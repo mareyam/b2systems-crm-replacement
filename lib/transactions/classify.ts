@@ -23,6 +23,7 @@ const DEBIT_RULES: [RegExp, CategoryKey, string?][] = [
   [/GROCER|SAMS CLUB|SYSCO|US FOODS|\bPFG\b|FINTECH|DISTRIB|SUPPLY|BEVERAGE/i, "supplier"],
 ];
 const CREDIT_RULES: [RegExp, CategoryKey, string?][] = [
+  [/WIRE (TRANSFER )?(FROM|IN)\b|INCOMING WIRE|\bWIRE IN\b/i, "true_revenue", "Incoming wire. Counted as revenue like B2 does; confirm it is business income."],
   [/TRANSFER|\bXFER\b|\bTFR\b/i, "transfer", "Transfer in. Confirm it is not revenue."],
   [/OWNER (DEPOSIT|CONTRIB)|CAPITAL CONTRIB|MEMBER CONTRIB/i, "owner_contribution", "Owner contribution. Not business revenue."],
   [/MERCHANT CASH|\bMCA\b|ADVANCE FUNDING/i, "mca_funding", "Possible merchant cash advance funding. Excluded from revenue until confirmed."],

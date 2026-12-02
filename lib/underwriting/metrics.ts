@@ -16,7 +16,9 @@ export function underwrite({ statements, transactions, checks, positions }: Deal
   const per = (v: number) => (n ? r2(v / n) : null);
 
   const deposits = pick((t) => t.amount > 0);
-  const revenue = pick((t, c) => t.amount > 0 && REVENUE_KEYS.includes(c));
+  // B2 rule (inferred from its screens): every credit counts as revenue unless it is classified as a transfer, loan or advance, refund, return or owner money.
+  // Credits nobody has classified yet therefore count, and are listed separately as needing review.
+  const revenue = pick((t, c) => t.amount > 0 && (REVENUE_KEYS.includes(c) || c === "unclassified"));
   const withdrawals = pick((t) => t.amount < 0);
   const debt = pick((t, c) => t.amount < 0 && (c === "funding_payment" || c === "loan_repayment"));
   const operating = pick((t, c) => t.amount < 0 && !["transfer", "funding_payment", "loan_repayment"].includes(c));
@@ -92,13 +94,13 @@ export function underwrite({ statements, transactions, checks, positions }: Deal
 
   const metrics: Metric[] = [
     m("avg_monthly_deposits", "Average monthly deposits", per(total(deposits)), "money", `All credits. ${basis}.`, deposits),
-    m("true_monthly_revenue", "True monthly revenue", trueRevenue, "money", `Credits classified True business revenue or Check deposits. ${basis}.`, revenue),
+    m("true_monthly_revenue", "True monthly revenue", trueRevenue, "money", `All credits except transfers, loan or advance proceeds, refunds, returns and owner money. Unclassified credits count until reviewed (B2 behaviour). ${basis}.`, revenue),
     m("monthly_expenses", "Monthly expenses", monthlyExpenses, "money", `All debits except transfers: operating, debt, potential funding and unresolved. ${basis}.`, expenses),
     m("operating_expenses", "Operating expenses", per(total(ordinary)), "money", `Classified debits excluding debt, card payments, potential funding, unclassified and transfers. ${basis}.`, ordinary),
     m("debt_payments", "Debt payments", per(total(confirmedDebt)), "money", `Classified funding and loan repayments and confirmed positions. ${basis}.`, confirmedDebt),
     m("potential_funding_payments", "Potential funding payments (unverified)", per(total(potential)), "money", `Actual debits of unverified detected positions. Needs review. ${basis}.`, potential),
     m("unresolved_debits", "Unclassified debits (needs review)", per(total(unresolved)), "money", `Unclassified debits outside detected positions. ${basis}.`, unresolved),
-    m("unresolved_credits", "Unclassified credits (needs review)", per(total(unresolvedCredits)), "money", `Credits excluded from revenue until classified. ${basis}.`, unresolvedCredits),
+    m("unresolved_credits", "Unclassified credits (counted, needs review)", per(total(unresolvedCredits)), "money", `Credits nobody has classified yet. They are included in true revenue, as B2 does. ${basis}.`, unresolvedCredits),
     m("credit_card_payments", "Credit card payments", per(total(cardPayments)), "money", `Payments to card issuers. Counted once here, never also as operating expense or debt. ${basis}.`, cardPayments),
     m("net_monthly_cash_flow", "Net monthly cash flow", net, "money", "True monthly revenue − monthly expenses.", [...revenue, ...expenses]),
     m("average_daily_balance", "Average daily balance", adb, "money", `Mean end-of-day balance over ${days} calendar days, last balance carried forward; summed across ${accounts.length} account(s).`),
