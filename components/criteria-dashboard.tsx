@@ -6,13 +6,14 @@ const short = ["Revenue", "Time in business", "Credit score", "NSF max", "Positi
 type P = Record<CriterionKey, string>;
 
 /** Merchant numbers in, lenders out. Same ✔ / ❌ rules and compliance maths as the Dashboard tab, but each lender is checked against its own column. */
-export function CriteriaDashboard({ lenders, info }: { lenders: LenderLimits[]; info: DashboardInfo }) {
+export function CriteriaDashboard({ lenders, info, fromDeal }: { lenders: LenderLimits[]; info: DashboardInfo; fromDeal?: { id: string; name: string; values: Record<string, string> } }) {
   const start = Object.fromEntries(info.params.map((p) => [p.key, p.value === null ? "" : String(p.value)])) as P;
-  const [raw, setRaw] = useState<P>(start), [q, setQ] = useState(""), [only, setOnly] = useState(false), [hide, setHide] = useState(false);
+  const [raw, setRaw] = useState<P>(fromDeal ? ({ ...Object.fromEntries(CRITERIA.map((c) => [c.key, ""])), ...fromDeal.values } as P) : start), [q, setQ] = useState(""), [only, setOnly] = useState(false), [hide, setHide] = useState(false);
   const params = Object.fromEntries(CRITERIA.map((c) => [c.key, raw[c.key].trim() === "" || !Number.isFinite(Number(raw[c.key])) ? null : Number(raw[c.key])])) as Record<CriterionKey, number | null>;
   const rows = useMemo(() => lenders.map((l) => ({ l, s: score(l, params) })).sort((a, b) => b.s.compliance - a.s.compliance || b.s.match - a.s.match || a.l.label.localeCompare(b.l.label)), [lenders, JSON.stringify(params)]); // eslint-disable-line react-hooks/exhaustive-deps
   const full = rows.filter((r) => r.s.compliance === 1), shown = rows.filter((r) => (!q || r.l.name.toLowerCase().includes(q.toLowerCase())) && (!only || r.s.compliance === 1) && (!hide || !r.l.off));
   return <>
+    {fromDeal && <div className="cd-d">Numbers from deal <a className="link" href={`/deals/${encodeURIComponent(fromDeal.id)}`}>{fromDeal.name}</a>. A box left empty means the deal has no value for it yet. <a className="link" href="/criteria/dashboard">Clear</a></div>}
     <div className="cd-p"><div className="cd-h"><b>Parameters</b><span>Type a merchant&apos;s numbers. Leave a box empty to skip that criterion.</span><button className="chip" onClick={() => setRaw(start)}>Reset to the sheet&apos;s values</button></div>
       <div className="cd-g">{info.params.map((p, i) => <label key={p.key} className="ff"><span>{p.label}</span><input inputMode="decimal" value={raw[p.key]} onChange={(e) => setRaw({ ...raw, [p.key]: e.target.value })} aria-label={p.label} /><small className="m">{short[i]}</small></label>)}</div></div>
     <div className="cd-f"><b>{full.length}</b> lender{full.length === 1 ? "" : "s"} with 100% compliance{full.length > 0 && <div className="cd-chips">{full.map((r) => <span key={r.l.name} className={r.l.off ? "off" : ""} title={r.l.off || ""}>{r.l.label}</span>)}</div>}</div>

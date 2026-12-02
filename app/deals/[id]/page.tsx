@@ -50,12 +50,20 @@ export default async function Deal({ params, searchParams }: { params: Promise<{
   const counts: Record<string, number | undefined> = { periods: u.months.length, accounts: d.accounts.length, positions: positions.length, transactions: d.transactions.length, statements: d.statements.length };
   const money = (n: string) => (g(n) === null ? "—" : fmt(g(n)!));
   const chartSeries = buildChartSeries(d.statements, d.transactions, d.recon.flatMap((r) => (r.checks ? [r.checks] : [])));
+  const monthsN = Math.max(1, u.months.length);
+  const nsfByMonth = new Map<string, number>(); for (const t of d.transactions) if (u.categories.get(t.tx_id) === "nsf") { const mo = u.monthOf.get(t.tx_id) ?? ""; nsfByMonth.set(mo, (nsfByMonth.get(mo) ?? 0) + 1); }
+  const positionsN = d.positions.filter((p) => ["confirmed", "suspected"].includes(p.verification_status)).length;
+  const dashParams: Record<string, string> = { deal: d.deal.deal_id, name: m.legal_name };
+  const put = (k: string, v: number | null | undefined) => { if (v !== null && v !== undefined && Number.isFinite(v)) dashParams[k] = String(Math.round(v * 100) / 100); };
+  put("revenue", g("true_monthly_revenue")); put("tib", m.time_in_business_months ? Number(m.time_in_business_months) / 12 : null); put("credit", Number(m.credit_score) || null);
+  put("nsf", u.months.length ? Math.max(0, ...nsfByMonth.values()) : null); put("posMin", u.months.length ? positionsN : null); put("posMax", u.months.length ? positionsN : null);
+  put("adb", g("average_daily_balance")); put("avgTx", d.transactions.length ? d.transactions.length / monthsN : null);
   const maxBar = Math.max(1, ...u.monthly.flatMap((x) => [x.revenue, x.expenses]));
   const first = d.statements[0], last = d.statements[d.statements.length - 1];
 
   return <div className="dd">
     <nav className="dd-bc"><Link href="/deals">Deals</Link> <span>›</span> {m.legal_name}</nav>
-    <div className="dd-toprow"><h1 className="dd-title">{m.legal_name}</h1><div className="dd-ctl"><StatusSelect url={url} value={d.deal.status} options={DEAL_STATUSES} extra={{ expectedUpdatedAt: d.deal.updated_at }} /><Link className="btn" href={tabLink("statements")}>Add statements</Link>{d.deal.status !== "merged" && <MergeDeal dealId={d.deal.deal_id} options={mergeOptions} />}<Link className="btn" href={`${base}/report`}>Report</Link><ActionButton url={`${url}/analysis`} label="Run analysis and save" primary /></div></div>
+    <div className="dd-toprow"><h1 className="dd-title">{m.legal_name}</h1><div className="dd-ctl"><StatusSelect url={url} value={d.deal.status} options={DEAL_STATUSES} extra={{ expectedUpdatedAt: d.deal.updated_at }} /><Link className="btn" href={tabLink("statements")}>Add statements</Link><Link className="btn" href={`/criteria/dashboard?${new URLSearchParams(dashParams)}`}>Send to Criteria Dashboard</Link>{d.deal.status !== "merged" && <MergeDeal dealId={d.deal.deal_id} options={mergeOptions} />}<Link className="btn" href={`${base}/report`}>Report</Link><ActionButton url={`${url}/analysis`} label="Run analysis and save" primary /></div></div>
     {d.deal.status === "merged" && <div className="dd-alert bad"><b>This deal was merged</b><span>{d.deal.source_ref}. Its statements and transactions now live in that deal; nothing was deleted.</span></div>}
     <div className="dd-grid">
       <section>
