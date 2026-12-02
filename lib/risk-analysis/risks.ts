@@ -3,7 +3,8 @@ import type { DealData, Underwriting } from "@/lib/underwriting/metrics";
 import { SETTINGS } from "@/lib/underwriting/config";
 import { reconcile } from "@/lib/reconciliation/reconcile";
 import { stableId } from "@/lib/ids";
-import { fmt, sum } from "@/lib/money";
+import { fmt } from "@/lib/money";
+import { revenueBySource } from "@/lib/transactions/processors";
 
 export function detectRisks(dealId: string, data: DealData, u: Underwriting, now = new Date().toISOString()): RiskFlag[] {
   const out: RiskFlag[] = [];
@@ -37,10 +38,8 @@ export function detectRisks(dealId: string, data: DealData, u: Underwriting, now
   const med = amounts[amounts.length >> 1] ?? 0;
   const unusual = u.deposits.filter((t) => amounts.length >= 5 && t.amount > med * SETTINGS.unusualDepositMultiple);
   if (unusual.length) add("Unusual deposits", "low", `${unusual.length} deposit(s) exceed ${SETTINGS.unusualDepositMultiple}× the median deposit (${fmt(med)}).`, unusual.map((t) => t.tx_id), unusual.map((t) => fmt(t.amount)).join(", "));
-  const bySource = new Map<string, number[]>();
-  for (const t of u.revenue) { const k = t.description.toUpperCase().replace(/\d+/g, "").trim(); bySource.set(k, [...(bySource.get(k) ?? []), t.amount]); }
-  const totalRev = sum(u.revenue.map((t) => t.amount));
-  for (const [k, v] of bySource) if (totalRev && sum(v) / totalRev >= SETTINGS.concentrationShare) { add("Revenue concentration", "low", `${Math.round((sum(v) / totalRev) * 100)}% of true revenue comes from "${k}". Card processor settlements may be expected.`, u.revenue.filter((t) => t.description.toUpperCase().includes(k)).map((t) => t.tx_id)); break; }
+  const top = revenueBySource(u.revenue)[0];
+  if (top && top.share >= SETTINGS.concentrationShare * 100) add("Revenue concentration", "low", `${top.share}% of true revenue comes from ${top.source} (${top.count} deposits). Card processor settlements may be expected.`, top.txs.map((t) => t.tx_id));
   const cv = u.get("deposit_variability");
   if (cv !== null && cv >= SETTINGS.depositCvHigh) add("Inconsistent deposits", "medium", `Daily deposit variability is ${cv}.`, src("deposit_variability"));
   const suspect = u.revenue.filter((t) => /\bLOAN\b|ADVANCE|FUNDING|CAPITAL|LENDING|\bSBA\b/i.test(t.description));

@@ -34,7 +34,7 @@ export async function reclassify(repo: DataStore, input: { items: { txId: string
 export const suggestionFor = (description: string, amount: number) => LABEL[suggest(description, amount).key];
 export { effectiveCategory };
 
-export async function reviewPosition(repo: DataStore, dealId: string, positionId: string, status: "unverified" | "confirmed" | "rejected", actor: string) {
+export async function reviewPosition(repo: DataStore, dealId: string, positionId: string, status: "unverified" | "suspected" | "confirmed" | "rejected", actor: string) {
   await requireSchema(repo);
   const p = (await loadDeal(repo, dealId)).positions.find((x) => x.position_id === positionId);
   if (!p) throw notFound("Funding position");

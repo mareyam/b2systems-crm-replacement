@@ -31,7 +31,7 @@ export interface FundingPosition {
   merchant_id?: string;
   position_id: string; deal_id: string; funder_name: string; payment_amount: number; frequency: string;
   est_monthly_repayment: number; first_payment_date: string; last_payment_date: string; payment_count: number;
-  confidence: "high" | "medium" | "low"; verification_status: "unverified" | "confirmed" | "rejected";
+  confidence: "high" | "medium" | "low"; verification_status: "unverified" | "suspected" | "confirmed" | "rejected";
   verified_by: string; verified_at: string; supporting_tx_ids: string[]; notes: string; created_at: string;
 }
 export interface Metric { name: string; label: string; value: number | null; unit: "money" | "count" | "percent" | "ratio"; method: string; source_tx_ids: string[] }

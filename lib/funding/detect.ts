@@ -51,6 +51,7 @@ export function detectFunding(dealId: string, txs: Transaction[], now = new Date
     const fixedAch = regular && g.txs.length >= 4 && (g.frequency === "daily" || g.frequency === "weekly");
     if (!(marked || funder || collector || fixedAch)) continue;
     const score = (marked ? 2 : 0) + (funder ? 1 : 0) + (regular ? 1 : 0) + (g.txs.length >= 4 ? 1 : 0);
+    const confidence: FundingPosition["confidence"] = collector && !marked ? "low" : score >= 4 || (funder && regular && g.txs.length >= 4) ? "high" : score >= 2 ? "medium" : "low";
     const frequency = g.txs.length < 2 ? "irregular" : g.frequency;
     const months = new Set(g.txs.map((t) => t.date.slice(0, 7))).size;
     const monthly = frequency in PER_MONTH ? r2(g.amount * PER_MONTH[frequency]) : r2(sum(g.txs.map((t) => -t.amount)) / months);
@@ -58,8 +59,7 @@ export function detectFunding(dealId: string, txs: Transaction[], now = new Date
       position_id: stableId("POS", dealId, g.payee), deal_id: dealId, funder_name: g.payee,
       payment_amount: g.amount, frequency, est_monthly_repayment: monthly,
       first_payment_date: g.txs[0].date, last_payment_date: g.txs[g.txs.length - 1].date, payment_count: g.txs.length,
-      confidence: collector && !marked ? "low" : score >= 4 || (funder && regular && g.txs.length >= 4) ? "high" : score >= 2 ? "medium" : "low",
-      verification_status: "unverified", verified_by: "", verified_at: "",
+      confidence, verification_status: confidence === "low" ? "unverified" : "suspected", verified_by: "", verified_at: "",
       supporting_tx_ids: g.txs.map((t) => t.tx_id),
       notes: collector ? "Name suggests a collector; may or may not be a funding position." : fixedAch && !funder && !marked ? "Fixed recurring ACH with no lender name signal." : "",
       created_at: now,

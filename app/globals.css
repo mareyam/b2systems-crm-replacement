@@ -38,3 +38,4 @@ th{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--mut)
 .empty{text-align:center;color:var(--mut);padding:30px}
 .err{background:var(--badbg);color:var(--bad);border-radius:10px;padding:10px 12px;margin:8px 0}
 }
+@media print{.tabs,.no-print,.overall.mid{display:none!important}body{background:#fff!important;color:#000!important}.panel{break-inside:avoid;box-shadow:none!important;border:1px solid #ccc!important}}

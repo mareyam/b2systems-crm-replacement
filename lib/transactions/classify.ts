@@ -7,10 +7,15 @@ export interface Suggestion { key: CategoryKey; reviewFlag: string }
 const DEBIT_RULES: [RegExp, CategoryKey, string?][] = [
   [/\bNSF\b|NON[- ]?SUFFICIENT|INSUFFICIENT FUNDS|RETURNED ITEM FEE/i, "nsf"],
   [/OVERDRAFT|\bOD FEE\b/i, "overdraft"],
+  [/RETURNED (ITEM|CHECK|PAYMENT)|\bRETURN(ED)? ?(ACH|DEBIT)|\bNSF RETURN/i, "returned_payment", "Returned payment. Confirm which payment failed."],
+  [/OWNER (DRAW|WITHDRAW)|MEMBER DRAW|SHAREHOLDER DIST/i, "owner_withdrawal"],
   [/RECOVERY|COLLECTION|COLLECTIONS/i, "unclassified", "Possible funding position or debt collector. Review and classify."],
   [/SBA\s*EIDL|\bLOAN\s*(PAY|PMT|PYMT)/i, "loan_repayment", "Loan repayment. Confirm whether it counts as an existing obligation."],
   [/\bIRS\b|USATAXPYMT|DEPT.*(REV|TAX|EMPL)|\bTAX\b/i, "taxes"],
   [/PAYROLL|GUSTO|\bADP\b|PAYCHEX/i, "payroll"],
+  [/\bRENT\b|LEASE PMT|LANDLORD|PROPERTY MGMT/i, "rent"],
+  [/ELECTRIC|\bGAS CO\b|WATER (BILL|DEPT)|COMCAST|VERIZON|AT&T|UTILIT|DUKE ENERGY|SPECTRUM|XFINITY/i, "utilities"],
+  [/MONTHLY (SERVICE|MAINTENANCE) FEE|ANALYSIS (CHARGE|FEE)|WIRE FEE|SERVICE CHARGE|BANK FEE/i, "bank_fees"],
   [/INSUR|\bERIE\b|GEICO|PROGRESSIVE|STATE FARM/i, "insurance"],
   [/CAPITAL ONE|CITI (AUTOPAY|CARD)|CHASE CREDIT|WF CREDIT|AMEX|AMERICAN EXPRESS|DISCOVER|COMMERCE BANK|CREDIT ?CARD|CARDMEMBER/i, "credit_card"],
   [/(SHIFT4|SQUARE|TOAST|CLOVER|STRIPE|MERCHANT|HEARTLAND|WORLDPAY).*(FEE|SHIFT4|DISC)|PROCESSING FEE/i, "processor_fees"],
@@ -19,8 +24,10 @@ const DEBIT_RULES: [RegExp, CategoryKey, string?][] = [
 ];
 const CREDIT_RULES: [RegExp, CategoryKey, string?][] = [
   [/TRANSFER|\bXFER\b|\bTFR\b/i, "transfer", "Transfer in. Confirm it is not revenue."],
+  [/OWNER (DEPOSIT|CONTRIB)|CAPITAL CONTRIB|MEMBER CONTRIB/i, "owner_contribution", "Owner contribution. Not business revenue."],
+  [/MERCHANT CASH|\bMCA\b|ADVANCE FUNDING/i, "mca_funding", "Possible merchant cash advance funding. Excluded from revenue until confirmed."],
+  [/RETURNED|\bRTN\b|REVERSAL|REFUND/i, "returned_payment", "Returned or reversed payment. Excluded from revenue."],
   [/\bLOAN\b|ADVANCE|FUNDING|CAPITAL|LENDING|\bSBA\b/i, "loan_proceeds", "Possible loan or advance proceeds. Excluded from revenue until confirmed."],
-  [/REVERSAL|REFUND|RETURN(ED)?\b/i, "excluded_credit", "Reversal or refund."],
   [/SHIFT4|SQUARE|TOAST|CLOVER|STRIPE|MERCHANT|HEARTLAND|WORLDPAY|PYMT PROC|BANKCARD|DOORDASH|UBER|GRUBHUB/i, "true_revenue"],
   [/^(MOBILE |REMOTE )?DEPOSIT\b|CHECK DEPOSIT/i, "check_deposit", "Check/cash deposit, not a card settlement. Confirm it is business revenue."],
 ];

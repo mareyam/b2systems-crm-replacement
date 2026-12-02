@@ -40,6 +40,13 @@ export function matchExisting<T extends { date: string; amount: number; descript
   return { added: unmatched, notFoundAgain: [...free] };
 }
 
+/** Same check number on rows with different amounts: kept as separate rows, but a person must confirm. */
+export function duplicateChecks<T extends { check_number: string; amount: number }>(rows: T[]) {
+  const g = new Map<string, T[]>();
+  for (const t of rows) if (t.check_number) g.set(t.check_number, [...(g.get(t.check_number) ?? []), t]);
+  return [...g.entries()].filter(([, v]) => v.length > 1).map(([num, v]) => ({ num, rows: v, sameAmount: new Set(v.map((t) => t.amount.toFixed(2))).size === 1 }));
+}
+
 const inFlight = new Set<string>();
 type IngestInput = { dealId: string; filename: string; data: Buffer; actor: string; reprocess?: boolean };
 
@@ -116,6 +123,8 @@ async function processStatement(
       };
     });
     const { added, notFoundAgain } = matchExisting(existing, candidates);
+    const dupChecks = duplicateChecks([...existing, ...added]);
+    for (const d of dupChecks) errors.push(`Check ${d.num} appears ${d.rows.length} times (${d.rows.map((t) => Math.abs(t.amount).toFixed(2)).join(", ")}). ${d.sameAmount ? "Same amount: possible duplicate." : "Different amounts: kept as separate transactions; confirm against the PDF."}`);
     const used = new Set(existing.map((t) => t.tx_id));
     for (const t of added) { let n = 1; while (used.has(t.tx_id)) t.tx_id = stableId("TX", statementId, t.tx_id, String(++n)); used.add(t.tx_id); }
 
@@ -150,6 +159,7 @@ async function processStatement(
     // rows that need a person: rejected by validation, or read with less than high confidence
     const review = (key: string, o: object) => ({ review_id: stableId("REV", statementId, key), merchant_id: merchantId, deal_id: dealId, statement_id: statementId, status: "open", created_at: now, ...o });
     await repo.create("Extraction_Reviews", [
+      ...dupChecks.flatMap((d) => d.rows.map((t) => review(`dupcheck|${d.num}|${t.tx_id}`, { tx_id: t.tx_id, pdf_page: t.pdf_page ?? "", source_text: t.source_text, issue: `Check number ${d.num} appears more than once${d.sameAmount ? " with the same amount (possible duplicate)" : " with different amounts"}`, extracted_json: JSON.stringify({ date: t.date, description: t.description, amount: t.amount }) }))),
       ...rejected.map((r, i) => review(`rejected|${r.row.source_text}|${i}`, { pdf_page: r.row.page ?? "", source_text: r.row.source_text, issue: `Not saved: missing or invalid ${r.problem}`, extracted_json: JSON.stringify(r.row) })),
       ...added.filter((t) => t.extraction_confidence !== "high").map((t) => review(`low|${t.tx_id}`, { tx_id: t.tx_id, pdf_page: t.pdf_page ?? "", source_text: t.source_text, issue: "Low extraction confidence", extracted_json: JSON.stringify({ date: t.date, description: t.description, amount: t.amount }) })),
     ]);

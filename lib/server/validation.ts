@@ -6,4 +6,9 @@ export const merchantFields = {
   state: z.string().trim().max(2).default(""), email: z.union([z.literal(""), z.email()]).default(""), phone: text,
   time_in_business_months: digits, credit_score: digits,
 };
-export const DEAL_STATUSES = ["new", "processing", "awaiting review", "in underwriting", "approved to submit", "declined", "closed"] as const;
+/** Pipeline stages. The first block is what existing deals already use; edit this list to change the pipeline. */
+export const DEAL_STATUSES = [
+  "new", "processing", "awaiting review", "in underwriting", "approved to submit", "declined", "closed",
+  "new lead", "application received", "documents requested", "documents received", "underwriting", "ready for lender submission",
+  "submitted to lender", "offers received", "approved", "funded",
+] as const;

@@ -34,9 +34,9 @@ export async function loadDeal(repo: DataStore, dealId: string) {
   const merged: (FundingPosition & { saved: boolean })[] = detected.map((found) => {
     const d = { ...found, merchant_id: merchant.merchant_id };
     const s = saved.find((p) => p.position_id === d.position_id);
-    return s ? { ...d, verification_status: s.verification_status, verified_by: s.verified_by, verified_at: s.verified_at, notes: s.notes || d.notes, created_at: s.created_at, saved: true } : { ...d, saved: false };
+    return s ? { ...d, verification_status: ["unverified", "suspected"].includes(s.verification_status) ? d.verification_status : s.verification_status, verified_by: s.verified_by, verified_at: s.verified_at, notes: s.notes || d.notes, created_at: s.created_at, saved: true } : { ...d, saved: false };
   });
-  for (const s of saved) if (!merged.some((m) => m.position_id === s.position_id) && s.verification_status !== "unverified") merged.push({ ...s, saved: true });
+  for (const s of saved) if (!merged.some((m) => m.position_id === s.position_id) && !["unverified", "suspected"].includes(s.verification_status)) merged.push({ ...s, saved: true });
 
   const data = { statements: st, transactions, checks: ck, positions: merged };
   const u = underwrite(data);
@@ -48,7 +48,7 @@ export async function loadDeal(repo: DataStore, dealId: string) {
     return s ? { ...f, review_status: s.review_status === "no longer triggered" ? "open" : s.review_status, reviewed_by: s.reviewed_by, reviewed_at: s.reviewed_at, created_at: s.created_at, saved: true } : { ...f, saved: false };
   });
   const active = merged.filter((p) => p.verification_status !== "rejected");
-  const matches = lenders.map(R.toLender).map((l) => matchLender(l, merchant, u, active.filter((p) => p.verification_status === "confirmed").length, active.filter((p) => p.verification_status === "unverified").length, recon.every((r) => r.result.status === "PASS")));
+  const matches = lenders.map(R.toLender).map((l) => matchLender(l, merchant, u, active.filter((p) => p.verification_status === "confirmed").length, active.filter((p) => ["unverified", "suspected"].includes(p.verification_status)).length, recon.every((r) => r.result.status === "PASS")));
   return { issues: scope.issues, reviews: mine(reviews.map((r) => r as unknown as ExtractionReview)), deal, merchant, accounts: scope.accounts.map(R.toAccount), statements: st, transactions, recon, positions: merged, underwriting: u, risks, savedFlags, matches, jobs: mine(jobs.map((j) => j as typeof j & { deal_id: string })) };
 }
 
