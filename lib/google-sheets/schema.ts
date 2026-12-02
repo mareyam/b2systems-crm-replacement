@@ -2,7 +2,8 @@
  *  `extra` columns are appended to the right by the setup script, never inserted or reordered. */
 const t = (id: string, base: string, extra = "") => ({ id, base: base.split(" "), extra: extra ? extra.split(" ") : [] });
 export const TABS = {
-  Merchants: t("merchant_id", "merchant_id legal_name owner address industry state created_at", "email phone time_in_business_months credit_score updated_at"),
+  Merchants: t("merchant_id", "merchant_id legal_name owner address industry state created_at", "email phone time_in_business_months credit_score updated_at trade_name entity_type incorporation_date website city zip country home_based tax_id_last4"),
+  Applicants: t("applicant_id", "applicant_id merchant_id first_name last_name email phone role date_of_birth ownership_pct credit_score tax_id_last4 street_address city state zip country created_at"),
   Deals: t("deal_id", "deal_id merchant_id source_ref status created_at updated_at"),
   Accounts: t("account_id", "account_id merchant_id bank_name account_last4 account_holder created_at"),
   Statements: t("statement_id", "statement_id deal_id account_id period_start period_end opening_balance closing_balance pdf_filename drive_file_id drive_link page_count tx_count status processed_at file_sha256", "merchant_id uploaded_at"),
