@@ -2,6 +2,7 @@
 import { usePathname, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState, type ReactNode } from "react";
 import { Nav } from "./nav";
+import { SubmitPanel } from "./submit-panel";
 
 const Collapse = () => <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="16" rx="3" /><path d="M9 4v16" /></svg>;
 const Bell = () => <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M6 17V11a6 6 0 1112 0v6l1.5 2h-15L6 17zM10 21a2 2 0 004 0" /></svg>;
@@ -27,5 +28,5 @@ export function Shell({ notice, children }: { notice?: ReactNode; children: Reac
       <header className="topbar"><div className="tb-l"><button className="tb-btn" onClick={toggle} aria-label="Toggle sidebar"><Collapse /></button><Suspense fallback={null}><TopSearch /></Suspense></div>
         <div className="tb-r"><span className="tb-ref" title="Referral program is not part of this app"><Gift />Refer &amp; earn $500</span><button className="tb-btn" aria-label="Notifications"><Bell /></button></div></header>
       <div className="content">{notice}{children}</div>
-    </main></div>;
+    </main><SubmitPanel /></div>;
 }

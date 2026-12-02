@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState, type ReactNode } from "react";
+import { OPEN_SUBMIT } from "./submit-panel";
 
 const I = ({ d }: { d: ReactNode }) => <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>{d}</svg>;
 const ICON = {
@@ -45,7 +46,7 @@ export function Nav() {
   return (
     <aside className="sidebar">
       <div className="sb-brand"><span className="sb-logo">B2</span><span>SYSTEMS</span></div>
-      <Link href="/deals" className="sb-submit">Submit deal <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M7 3h8l4 4v14H7z" /><path d="M13 17v-5M10.5 14.5L13 12l2.5 2.5" /></svg></Link>
+      <button type="button" className="sb-submit" onClick={() => window.dispatchEvent(new CustomEvent(OPEN_SUBMIT))}>Submit deal <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M7 3h8l4 4v14H7z" /><path d="M13 17v-5M10.5 14.5L13 12l2.5 2.5" /></svg></button>
       <nav className="sb-nav">
         {TOP.map((it) => <Row key={it.label} it={it} path={path} />)}
         {GROUPS.map((g) => (
