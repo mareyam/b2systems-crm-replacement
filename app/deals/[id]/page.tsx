@@ -19,9 +19,9 @@ const STEPS = [
   { key: "iso review", title: "ISO review", desc: "We may ask for missing or unclear information." },
   { key: "processing", title: "Processing", desc: "We process your documents and check the deal against funder criteria." },
   { key: "underwriting", title: "Underwriting", desc: "You submit the deal to the matched funders." },
-  { key: "request contract", title: "Request contract", desc: "Waiting for the funder to send the contract." },
-  { key: "contract", title: "Contract", desc: "Review the contract update and follow the merchant's signing progress." },
-  { key: "final & stips", title: "Final & stips", desc: "Submit final requirements after the contract is signed." },
+  { key: "request contract", title: "Request contract", desc: "Waiting for the funder to send the contract.", off: true },
+  { key: "contract", title: "Contract", desc: "Review the contract update and follow the merchant's signing progress.", off: true },
+  { key: "final & stips", title: "Final & stips", desc: "Submit final requirements after the contract is signed.", off: true },
   { key: "deal won", title: "Deal won", desc: "The deal is funded." },
 ];
 const TABS = ["summary", "periods", "accounts", "positions", "transactions", "statements"] as const;
@@ -58,8 +58,8 @@ export default async function Deal({ params, searchParams }: { params: Promise<{
         {lost && <div className="dd-alert bad"><b>Closed as lost</b><span>This deal is in the Deal lost stage.</span></div>}
         {STEPS.map((s, i) => {
           const done = !lost && i < cur, now = !lost && i === cur;
-          return <div key={s.key} className={`dd-step${now ? " now" : ""}`}>
-            <div className="dd-sh"><span className={`dd-n${done ? " ok" : now ? " cur" : ""}`}>{done ? "✓" : i + 1}</span><div><b>{s.title}</b><span>{s.desc}</span></div></div>
+          return <div key={s.key} className={`dd-step${now ? " now" : ""}${s.off ? " off" : ""}`} aria-disabled={s.off || undefined}>
+            <div className="dd-sh"><span className={`dd-n${done ? " ok" : now ? " cur" : ""}`}>{done ? "✓" : i + 1}</span><div><b>{s.title}</b><span>{s.desc}</span></div>{s.off && <em className="dd-off" title="This stage is not built in this app yet">Unavailable</em>}</div>
             {now && s.key === "processing" && <div className="dd-body">
               {d.recon.some((r) => r.statement.status !== "extracted") && <div className="dd-alert"><i>!</i><div><b>{d.recon.filter((r) => r.statement.status !== "extracted").length} statement(s) need review</b><span>Open the deal workspace below to check flagged rows and reconciliation.</span></div><a className="btn" href="#workspace">Review</a></div>}
               {d.recon.length ? <ul className="dd-sts">{d.recon.map(({ statement: st, result: r }) => <li key={st.statement_id}><Link href={`${base}?stmt=${encodeURIComponent(st.statement_id)}&stab=overview`}><b>{st.pdf_filename || st.statement_id}</b></Link><span>{fmtDate(st.period_start)} – {fmtDate(st.period_end)} · {r.txCount} transactions</span><Badge>{st.status || "processing"}</Badge></li>)}</ul> : <p className="dd-notes" style={{ listStyle: "none", paddingLeft: 0 }}>No statements have been read yet.</p>}</div>}
