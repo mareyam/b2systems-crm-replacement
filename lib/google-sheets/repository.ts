@@ -89,7 +89,7 @@ export class Repository implements DataStore {
           rows.push(header.map((h) => this.cell(h, rec[h])));
         }
         if (!rows.length) return records.length && attempt ? records.length : 0;
-        try { await this.client.append(tab, rows); return rows.length; }
+        try { await this.client.append(tab, rows, values.length + 1); return rows.length; }
         catch (e) { if (attempt >= 2) throw e; await new Promise((r) => setTimeout(r, 1000 * (attempt + 1))); } // re-read before retrying
         finally { this.cache.delete(tab); }
       }

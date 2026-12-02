@@ -6,7 +6,7 @@ import { googleSheetsClient } from "../lib/google-sheets/google-client";
 import { localSheetsClient } from "../lib/google-sheets/local-client";
 import { requireSchema } from "../lib/data/ready";
 import { parseCriteria } from "../lib/lenders/import-criteria";
-import { requireCopy } from "./guard";
+import { requireTarget as requireCopy } from "./guard";
 
 const file = process.argv.find((a) => a.endsWith(".xlsx"));
 if (!file) throw new Error("Usage: import-lenders.ts <criteria.xlsx> [--apply]");

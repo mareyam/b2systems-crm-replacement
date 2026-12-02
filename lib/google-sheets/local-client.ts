@@ -25,7 +25,7 @@ export function localSheetsClient(file: string | null, initial: Book = {}): Shee
     book: load,
     async listTabs() { return Object.keys(await load()); },
     async read(tabs) { const b = await load(); return Object.fromEntries(tabs.map((t) => [t, structuredClone(b[t] ?? [])])); },
-    append: (tab, rows) => mutate((b) => { if (!b[tab]) throw new Error(`Missing tab ${tab}`); b[tab].push(...structuredClone(rows)); }),
+    append: (tab, rows, _startRow) => mutate((b) => { if (!b[tab]) throw new Error(`Missing tab ${tab}`); b[tab].push(...structuredClone(rows)); }),
     update: (tab, cells) => mutate((b) => { for (const c of cells) { const r = (b[tab][c.row] ??= []); while (r.length < c.col) r.push(""); r[c.col] = c.value; } }),
     addTab: (tab, header) => mutate((b) => { b[tab] ??= []; b[tab][0] = [...header]; }),
   };

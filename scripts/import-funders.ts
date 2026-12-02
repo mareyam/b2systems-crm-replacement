@@ -6,7 +6,7 @@ import { googleSheetsClient } from "../lib/google-sheets/google-client";
 import { localSheetsClient } from "../lib/google-sheets/local-client";
 import { requireSchema } from "../lib/data/ready";
 import { parseCsv, parseFunders } from "../lib/funders/parse";
-import { requireCopy } from "./guard";
+import { requireTarget as requireCopy } from "./guard";
 const file = process.argv.find((a) => a.endsWith(".csv"));
 if (!file) throw new Error("Usage: import-funders.ts <funders.csv> [--apply]");
 const { funders, warnings } = parseFunders(parseCsv(await readFile(file, "utf8")));

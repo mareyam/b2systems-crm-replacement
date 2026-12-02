@@ -8,6 +8,7 @@ import { Badge, Issues, Panel, Table } from "@/components/ui";
 import { ActionButton, StatusSelect } from "@/components/actions";
 import { Uploader } from "@/components/upload";
 import { fmt, fmtDate } from "@/lib/money";
+import { labelOf } from "@/lib/transactions/classify";
 
 const STEPS = [
   { key: "new submission", title: "New submission", desc: "We received your deal." },
@@ -23,8 +24,8 @@ const TABS = ["summary", "periods", "accounts", "positions", "transactions", "st
 const ago = (iso: string) => { const n = Math.floor((Date.now() - Date.parse(iso)) / 864e5); return Number.isFinite(n) ? (n <= 0 ? "today" : `${n} day${n === 1 ? "" : "s"} ago`) : "—"; };
 const long = (iso: string) => (iso ? new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "—");
 
-export default async function Deal({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ panel?: string; tab?: string }> }) {
-  const { panel, tab = "summary" } = await searchParams;
+export default async function Deal({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ panel?: string; tab?: string; tp?: string; tq?: string }> }) {
+  const { panel, tab = "summary", tp = "1", tq = "" } = await searchParams;
   const d = await loadDeal(repo(), (await params).id);
   const history = (await repo().find("Deal_Status_History", { deal_id: d.deal.deal_id }).catch(() => [])) as unknown as { changed_at: string; old_status: string; new_status: string; changed_by: string; note: string }[];
   const id = encodeURIComponent(d.deal.deal_id), q = `?deal=${id}`, url = `/api/deals/${id}`, base = `/deals/${id}`;
@@ -54,6 +55,9 @@ export default async function Deal({ params, searchParams }: { params: Promise<{
           const done = !lost && i < cur, now = !lost && i === cur;
           return <div key={s.key} className={`dd-step${now ? " now" : ""}`}>
             <div className="dd-sh"><span className={`dd-n${done ? " ok" : now ? " cur" : ""}`}>{done ? "✓" : i + 1}</span><div><b>{s.title}</b><span>{s.desc}</span></div></div>
+            {now && s.key === "processing" && <div className="dd-body">
+              {d.recon.some((r) => r.statement.status !== "extracted") && <div className="dd-alert"><i>!</i><div><b>{d.recon.filter((r) => r.statement.status !== "extracted").length} statement(s) need review</b><span>Open the deal workspace below to check flagged rows and reconciliation.</span></div><a className="btn" href="#workspace">Review</a></div>}
+              {d.recon.length ? <ul className="dd-sts">{d.recon.map(({ statement: st, result: r }) => <li key={st.statement_id}>{st.drive_file_id ? <a href={`/api/statements/${st.statement_id}/pdf`} target="_blank" rel="noreferrer"><b>{st.pdf_filename || st.statement_id}</b></a> : <b>{st.pdf_filename || st.statement_id}</b>}<span>{fmtDate(st.period_start)} – {fmtDate(st.period_end)} · {r.txCount} transactions</span><Badge>{st.status || "processing"}</Badge></li>)}</ul> : <p className="dd-notes" style={{ listStyle: "none", paddingLeft: 0 }}>No statements have been read yet.</p>}</div>}
             {now && s.key === "underwriting" && <div className="dd-body">
               <ul className="dd-notes"><li>We show the funders most likely to make an offer based on the data.</li><li>You choose which funders to submit to.</li><li>Funders may request additional information before making a decision.</li></ul>
               {eligible === 0 && <div className="dd-alert"><i>!</i><div><b>{d.matches.length ? "No eligible funders" : "No funder criteria recorded"}</b><span>{d.matches.length ? `None of the ${d.matches.length} funders in the Lenders tab is eligible on the recorded criteria. Consider closing the deal as lost.` : "Add funders to the Lenders tab to see matches."}</span></div>
@@ -112,9 +116,19 @@ export default async function Deal({ params, searchParams }: { params: Promise<{
       {tab === "periods" && <div className="dd-box"><h4>Periods</h4><Table head={["Month", "Deposits", "True revenue", "Expenses", "Net"]} rows={u.monthly.map((x) => [x.month, fmt(x.deposits), fmt(x.revenue), fmt(x.expenses), fmt(x.net)])} empty="No periods yet." /></div>}
       {tab === "accounts" && <div className="dd-box"><h4>Accounts</h4><Table head={["Bank", "Account", "Holder"]} rows={d.accounts.map((a) => [a.bank_name, `•••• ${String(a.account_last4).padStart(4, "0")}`, a.account_holder])} empty="No accounts yet." /></div>}
       {tab === "positions" && <div className="dd-box"><h4>Positions</h4><Table head={["Funder", "Payment", "Est. monthly", "Confidence", "Status"]} rows={positions.map((p) => [p.funder_name, `${fmt(p.payment_amount)} ${p.frequency}`, fmt(p.est_monthly_repayment), p.confidence, <Badge key="s">{p.verification_status}</Badge>])} empty="None detected." /></div>}
-      {tab === "transactions" && <div className="dd-box"><h4>Transactions</h4><p>{d.transactions.length} transactions across {d.statements.length} statements.</p><Link className="btn pri" href={`/transactions${q}`}>Open Transaction Analysis</Link></div>}
+      {tab === "transactions" && (() => {
+        const all = [...d.transactions].filter((t) => !tq || `${t.description} ${t.date} ${Math.abs(t.amount)}`.toLowerCase().includes(tq.toLowerCase())).sort((x, y) => x.date.localeCompare(y.date)), PER = 25;
+        const pages = Math.max(1, Math.ceil(all.length / PER)), pg = Math.min(Math.max(1, Number(tp) || 1), pages), rows = all.slice((pg - 1) * PER, pg * PER);
+        const link = (n: number) => `${base}?panel=bank&tab=transactions&tp=${n}${tq ? `&tq=${encodeURIComponent(tq)}` : ""}`;
+        return <div className="dd-box"><h4>Transactions</h4><p>{d.transactions.length} transactions across {d.statements.length} statement{d.statements.length === 1 ? "" : "s"}.</p>
+          <form action={base} className="dd-tsearch"><input type="hidden" name="panel" value="bank" /><input type="hidden" name="tab" value="transactions" /><input name="tq" defaultValue={tq} placeholder="Search description, date or amount…" /></form>
+          <table className="dd-tx"><thead><tr><th>Date</th><th>Description</th><th>Category</th><th className="r">Amount</th></tr></thead><tbody>
+            {rows.map((t) => <tr key={t.tx_id}><td>{fmtDate(t.date)}</td><td title={t.description}>{t.description}{t.review_flag ? <small className="w">needs review</small> : null}</td><td><span className="cat">{labelOf(t)}</span></td><td className={`r ${t.amount > 0 ? "cr" : "db"}`}>{t.amount > 0 ? "+" : "−"}{fmt(Math.abs(t.amount))}</td></tr>)}</tbody></table>
+          {!rows.length && <div className="dempty">No transactions{tq ? " match your search" : " yet"}</div>}
+          <div className="dd-pg"><span>{all.length ? `${(pg - 1) * PER + 1}–${Math.min(pg * PER, all.length)} of ${all.length}` : "0"}</span><span>{pg > 1 && <Link href={link(pg - 1)}>‹ Previous</Link>}{pg < pages && <Link href={link(pg + 1)}>Next ›</Link>}</span></div></div>;
+      })()}
       {tab === "statements" && <div className="dd-box"><h4>Statement periods</h4><p>Parsed account and period records from the uploaded bank statement PDFs.</p>
-        {d.recon.map(({ statement: s, result: r }) => <div className="dd-st" key={s.statement_id}><span className="ic">▦</span><div><b>{d.accounts.find((a) => a.account_id === s.account_id)?.bank_name || "Bank"}</b><small>•••• {String(d.accounts.find((a) => a.account_id === s.account_id)?.account_last4 ?? "").padStart(4, "0")} · {fmtDate(s.period_start)} – {fmtDate(s.period_end)}</small></div><span>{r.txCount} transactions</span><em className={r.status === "PASS" ? "g" : "w"} /></div>)}
+        {d.recon.map(({ statement: s, result: r }) => { const acc = d.accounts.find((x) => x.account_id === s.account_id); const inner = <><span className="ic">▦</span><div><b>{acc?.bank_name || "Bank"}</b><small>•••• {String(acc?.account_last4 ?? "").padStart(4, "0")} · {fmtDate(s.period_start)} – {fmtDate(s.period_end)}{s.drive_file_id ? " · open PDF ↗" : " · no PDF stored"}</small></div><span>{r.txCount} transactions</span><em className={r.status === "PASS" ? "g" : "w"} /></>; return s.drive_file_id ? <a key={s.statement_id} className="dd-st link" href={`/api/statements/${s.statement_id}/pdf`} target="_blank" rel="noreferrer">{inner}</a> : <div key={s.statement_id} className="dd-st">{inner}</div>; })}
         {!d.recon.length && <div className="dempty">No statements yet</div>}</div>}
     </aside>}
   </div>;

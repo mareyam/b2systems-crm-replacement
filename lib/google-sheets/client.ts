@@ -4,7 +4,8 @@ export interface CellUpdate { row: number; col: number; value: Cell } // zero-ba
 export interface SheetsClient {
   listTabs(): Promise<string[]>;
   read(tabs: string[]): Promise<Record<string, Cell[][]>>;
-  append(tab: string, rows: Cell[][]): Promise<void>;
+  /** `startRow` (1-based) is the first row after the last used one, so rows are never inserted above notes or formulas that sit below the data. */
+  append(tab: string, rows: Cell[][], startRow?: number): Promise<void>;
   update(tab: string, cells: CellUpdate[]): Promise<void>;
   addTab(tab: string, header: string[]): Promise<void>;
 }

@@ -37,11 +37,12 @@ export const PATCH = handle(async (req) => {
     if (clash) note = `A merchant named "${holder}" already exists, so this deal kept its temporary name. Merge it manually.`;
     else { await r.update("Merchants", [{ id: merchant.merchant_id, set: { legal_name: holder, updated_at: new Date().toISOString() } }]); name = holder; renamed = true; }
   }
-  const needsReview = !statements.length || statements.some((s) => s.status !== "extracted");
+  // a submitted deal stays in Processing; statements that need a person are flagged inside that step
+  const needsReview = !statements.length;
   const status = needsReview ? "iso review" : "processing";
   if (status !== deal.status) {
     await r.update("Deals", [{ id: dealId, set: { status, updated_at: new Date().toISOString() } }]);
-    await history(r, dealId, deal.merchant_id, deal.status, status, actor, needsReview ? "Moved automatically: something needs review" : "");
+    await history(r, dealId, deal.merchant_id, deal.status, status, actor, needsReview ? "Moved automatically: no statement could be read" : "");
   }
   await audit(r, actor, [{ merchant_id: deal.merchant_id, entity_type: "deal", entity_id: dealId, action: "submitted", new_value: `${statements.length} statement(s), status ${status}${renamed ? `, merchant ${name}` : ""}` }]);
   return { merchantName: name, renamed, status, statements: statements.length, note };
