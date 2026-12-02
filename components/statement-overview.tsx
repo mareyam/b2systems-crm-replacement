@@ -6,6 +6,8 @@ import { effectiveCategory } from "@/lib/transactions/classify";
 import { REVENUE_KEYS } from "@/lib/transactions/categories";
 import { fmt, fmtDate } from "@/lib/money";
 import type { Metric } from "@/types";
+import { RevenueChart } from "./revenue-chart";
+import { buildChartSeries } from "@/lib/underwriting/series";
 
 type Deal = Awaited<ReturnType<typeof loadDeal>>;
 const DAY = 864e5, t = (d: string) => Date.parse(d + "T00:00:00Z"), iso = (ms: number) => new Date(ms).toISOString().slice(0, 10);
@@ -21,6 +23,7 @@ export function StatementOverview({ d, stmt, base }: { d: Deal; stmt: string; ba
   const m = (n: string) => u.metrics.find((x) => x.name === n);
   const series = dailySeries(s, txs, row.checks), cat = new Map(txs.map((x) => [x.tx_id, effectiveCategory(x)]));
   const pass = r.status === "PASS";
+  const chart = buildChartSeries([s], txs, row.checks ? [row.checks] : []);
 
   // weekly buckets (Monday to Sunday) clipped to the statement period
   const weeks: { from: string; to: string; revenue: number; expenses: number; avg: number | null }[] = [];
@@ -55,13 +58,7 @@ export function StatementOverview({ d, stmt, base }: { d: Deal; stmt: string; ba
       <div className="so-3"><div><small><i className="b" />TRUE REVENUE</small><b className="big">{show(m("true_monthly_revenue"))}</b><span>Revenue after exclusions</span></div><div><small><i className="y" />EXPENSES</small><b className="big">{show(m("monthly_expenses"))}</b><span>Statement debits</span></div><div><small><i className="g" />AVG. DAILY BALANCE</small><b className="big">{show(m("average_daily_balance"))}</b><span>1 contributing statement</span></div></div>
       <div className="so-4"><div><small>DEPOSITS</small><b>{credits}</b></div><div><small>NEGATIVE DAYS</small><b>{m("negative_balance_days")?.value ?? "—"}</b></div><div><small>NSF EVENTS</small><b>{m("nsf_count")?.value ?? "—"}</b></div><div><small>LOW-BALANCE DAYS</small><b>{m("low_balance_days")?.value ?? "—"}</b></div></div>
       <Link className="so-all" href={`/underwriting?deal=${encodeURIComponent(d.deal.deal_id)}`}>View all metrics ›</Link></div>
-    <div className="so-box"><div className="so-t row"><div><b>Revenue, expenses &amp; balance</b><span>Weekly true revenue, expenses, and average daily balance.</span></div><span className="so-sel">Weekly ⌄</span></div>
-      {weeks.length ? <svg viewBox={`0 0 ${W} ${H + 30}`} className="so-chart" role="img" aria-label="Weekly revenue, expenses and average daily balance">
-        {ticks.map((v) => <g key={v}><line x1={L} x2={W} y1={y(v)} y2={y(v)} stroke="#3a3d43" strokeDasharray="5 4" /><text x="0" y={y(v) + 4} fill="#9aa0a8" fontSize="11">{k(v)}</text></g>)}
-        {weeks.map((w, i) => { const cx = L + i * gw + gw / 2; return <g key={w.from}><rect x={cx - 26} y={y(w.revenue)} width="24" height={Math.max(0, H - y(w.revenue))} rx="3" fill="#3b6fb0" /><rect x={cx + 2} y={y(w.expenses)} width="24" height={Math.max(0, H - y(w.expenses))} rx="3" fill="#6b6f77" />
-          {(weeks.length < 7 || i % 2 === 0) && <text x={cx} y={H + 20} textAnchor="middle" fill="#9aa0a8" fontSize="11">{short(w.from)}–{short(w.to)}</text>}</g>; })}
-        {line && <polyline points={line} fill="none" stroke="#4cc864" strokeWidth="2.5" />}{weeks.map((w, i) => w.avg !== null && <circle key={i} cx={L + i * gw + gw / 2} cy={y(w.avg)} r="3.5" fill="#4cc864" />)}</svg> : <div className="dempty">No daily data for this statement</div>}
-      <div className="so-leg"><span><i className="b" />True revenue</span><span><i className="y" />Expenses</span><span><i className="g" />Avg. daily balance</span><em>Select a week ⓘ</em></div>
+    <div className="so-box"><RevenueChart series={chart} footer={null} />
       <div className="so-rec"><div><b>Balance reconciliation</b><span>Statement balances compared with the transaction roll-forward.</span></div><span>DIFFERENCE <b className={r.difference === 0 ? "gt" : "wt"}>{r.difference === null ? "N/A" : fmt(r.difference)}</b></span></div>
       <div className="so-3"><div><small>STARTING BALANCE</small><b>{s.opening_balance === null ? "—" : fmt(s.opening_balance)}</b></div><div><small>CALCULATED ENDING</small><b>{r.calculatedClosing === null ? "—" : fmt(r.calculatedClosing)}</b></div><div><small>STATEMENT ENDING</small><b>{s.closing_balance === null ? "—" : fmt(s.closing_balance)}</b></div></div></div>
     <div className="so-box"><div className="so-t row"><div><b>Weekly breakdown</b><span>The chart values in a precise week-by-week table.</span></div><span className="so-sel">Weekly ⌄</span></div>

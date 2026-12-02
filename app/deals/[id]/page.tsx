@@ -8,6 +8,8 @@ import { Badge, Issues, Panel, Table } from "@/components/ui";
 import { ActionButton, StatusSelect } from "@/components/actions";
 import { Uploader } from "@/components/upload";
 import { fmt, fmtDate } from "@/lib/money";
+import { RevenueChart } from "@/components/revenue-chart";
+import { buildChartSeries } from "@/lib/underwriting/series";
 import { TxInfinite } from "@/components/tx-infinite";
 import { buildTxRows } from "@/lib/server/tx-rows";
 import { StatementViewer } from "@/components/statement-viewer";
@@ -42,6 +44,7 @@ export default async function Deal({ params, searchParams }: { params: Promise<{
   const tabLink = (t: string) => `${base}?panel=bank&tab=${t}`;
   const counts: Record<string, number | undefined> = { periods: u.months.length, accounts: d.accounts.length, positions: positions.length, transactions: d.transactions.length, statements: d.statements.length };
   const money = (n: string) => (g(n) === null ? "—" : fmt(g(n)!));
+  const chartSeries = buildChartSeries(d.statements, d.transactions, d.recon.flatMap((r) => (r.checks ? [r.checks] : [])));
   const maxBar = Math.max(1, ...u.monthly.flatMap((x) => [x.revenue, x.expenses]));
   const first = d.statements[0], last = d.statements[d.statements.length - 1];
 
@@ -108,10 +111,7 @@ export default async function Deal({ params, searchParams }: { params: Promise<{
           <div className="dd-3"><div><small><i className="b" />AVG. TRUE REVENUE</small><b className="big">{money("true_monthly_revenue")}</b><span>Revenue after exclusions</span></div><div><small><i className="y" />AVG. MONTHLY EXPENSES</small><b className="big">{money("monthly_expenses")}</b><span>Statement debits</span></div><div><small><i className="g" />AVG. DAILY BALANCE</small><b className="big">{money("average_daily_balance")}</b><span>{d.statements.length} contributing statements</span></div></div>
           <div className="dd-4"><div><small>AVG. DEPOSITS / MONTH</small><b>{u.months.length ? Math.round((d.transactions.filter((t) => t.amount > 0).length / u.months.length) * 10) / 10 : "—"}</b></div><div><small>AVG. NEGATIVE DAYS</small><b>{g("negative_balance_days") ?? "—"}</b></div><div><small>AVG. NSF EVENTS</small><b>{u.months.length ? Math.round(((g("nsf_count") ?? 0) / u.months.length) * 10) / 10 : "—"}</b></div><div><small>AVG. LOW-BALANCE DAYS</small><b>{g("low_balance_days") ?? "—"}</b></div></div>
           <Link className="dd-all" href={`/underwriting${q}`}>View all metrics ›</Link></div>
-        <div className="dd-box"><h4>Revenue and expenses</h4><p>Monthly true revenue and expenses from the statements.</p>
-          {u.monthly.length ? <svg viewBox="0 0 560 190" className="dd-chart" role="img" aria-label="Monthly revenue and expenses">{[0, 0.5, 1].map((t) => <g key={t}><line x1="40" x2="556" y1={160 - t * 140} y2={160 - t * 140} stroke="#2c2f34" strokeDasharray="3 3" /><text x="0" y={164 - t * 140} fill="#9aa0a8" fontSize="9">{fmt(maxBar * t).replace(".00", "")}</text></g>)}
-            {u.monthly.map((x, i) => { const w = 516 / u.monthly.length; return <g key={x.month}><rect x={40 + i * w + w / 2 - 22} y={160 - (x.revenue / maxBar) * 140} width="20" height={(x.revenue / maxBar) * 140} fill="#3b82f6" rx="2" /><rect x={40 + i * w + w / 2 + 2} y={160 - (x.expenses / maxBar) * 140} width="20" height={(x.expenses / maxBar) * 140} fill="#6b7280" rx="2" /><text x={40 + i * w + w / 2} y="180" textAnchor="middle" fill="#9aa0a8" fontSize="9">{x.month}</text></g>; })}</svg> : <div className="dempty">No data yet</div>}
-          <div className="dd-leg"><span><i className="b" />True revenue</span><span><i className="y" />Expenses</span></div>
+        <div className="dd-box dd-chartbox"><RevenueChart series={chartSeries} />
           <div className="dd-mv"><b>Balance movement</b><span>Net change <b>{first && last ? fmt(d.recon.reduce((a, r) => a + (r.result.netChange ?? 0), 0)) : "—"}</b></span></div>
           <div className="dd-4"><div><small>STARTING BALANCE</small><b>{first ? fmt(first.opening_balance) : "—"}</b></div><div><small>TOTAL CREDITS</small><b>{fmt(d.recon.reduce((a, r) => a + r.result.totalCredits, 0))}</b></div><div><small>TOTAL DEBITS</small><b>{fmt(d.recon.reduce((a, r) => a + r.result.totalDebits, 0))}</b></div><div><small>ENDING BALANCE</small><b>{last ? fmt(last.closing_balance) : "—"}</b></div></div></div>
         <div className="dd-box"><h4>Active positions <em>{positions.length} detected</em></h4><p>Existing obligations detected in statements. Confirm them on Transaction Analysis.</p>

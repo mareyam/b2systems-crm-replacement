@@ -1,7 +1,7 @@
 import type { FundingPosition, Metric, Statement, StatementChecks, Transaction } from "@/types";
 import { dailySeries } from "@/lib/reconciliation/reconcile";
 import { effectiveCategory } from "@/lib/transactions/classify";
-import { REVENUE_KEYS, type CategoryKey } from "@/lib/transactions/categories";
+import { REVENUE_KEYS, countsAsRevenue, type CategoryKey } from "@/lib/transactions/categories";
 import { r2, sum } from "@/lib/money";
 import { SETTINGS } from "./config";
 
@@ -18,7 +18,7 @@ export function underwrite({ statements, transactions, checks, positions }: Deal
   const deposits = pick((t) => t.amount > 0);
   // B2 rule (inferred from its screens): every credit counts as revenue unless it is classified as a transfer, loan or advance, refund, return or owner money.
   // Credits nobody has classified yet therefore count, and are listed separately as needing review.
-  const revenue = pick((t, c) => t.amount > 0 && (REVENUE_KEYS.includes(c) || c === "unclassified"));
+  const revenue = pick((t, c) => t.amount > 0 && countsAsRevenue(c));
   const withdrawals = pick((t) => t.amount < 0);
   const debt = pick((t, c) => t.amount < 0 && (c === "funding_payment" || c === "loan_repayment"));
   const operating = pick((t, c) => t.amount < 0 && !["transfer", "funding_payment", "loan_repayment"].includes(c));

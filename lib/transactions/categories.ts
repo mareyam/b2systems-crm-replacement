@@ -12,4 +12,6 @@ export const LABEL = Object.fromEntries(CATEGORIES) as Record<CategoryKey, strin
 export const CREDIT_KEYS: CategoryKey[] = ["true_revenue", "check_deposit", "transfer", "loan_proceeds", "mca_funding", "owner_contribution", "other_income", "returned_payment", "excluded_credit", "unclassified"];
 export const DEBIT_KEYS: CategoryKey[] = ["funding_payment", "loan_repayment", "supplier", "payroll", "taxes", "insurance", "processor_fees", "credit_card", "nsf", "overdraft", "rent", "utilities", "bank_fees", "returned_payment", "owner_withdrawal", "transfer", "other_expense", "unclassified"];
 export const REVENUE_KEYS: CategoryKey[] = ["true_revenue", "check_deposit"];
+/** B2 rule: every credit counts as revenue unless classified otherwise; unclassified credits count until reviewed. */
+export const countsAsRevenue = (c: CategoryKey) => REVENUE_KEYS.includes(c) || c === "unclassified";
 export const allowedFor = (amount: number) => (amount > 0 ? CREDIT_KEYS : DEBIT_KEYS);
