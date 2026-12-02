@@ -1,7 +1,8 @@
 import Link from "next/link";
 import type { loadDeal } from "@/lib/server/deals";
-import { fmt, fmtDate } from "@/lib/money";
+import { fmtDate } from "@/lib/money";
 import { TxList } from "./tx-list";
+import { StatementOverview } from "./statement-overview";
 import { Badge } from "./ui";
 
 type Deal = Awaited<ReturnType<typeof loadDeal>>;
@@ -24,12 +25,7 @@ export function StatementViewer({ d, base, stmt, stab, sq, ty }: { d: Deal; base
       <div className="sv-pdf">{s.drive_file_id ? <iframe src={`/api/statements/${encodeURIComponent(stmt)}/pdf`} title="Statement PDF" /> : <div className="dempty">No PDF is stored for this statement.</div>}</div>
       <aside className="sv-p">
         <div className="sv-tabs"><Tab id="overview" label="Overview" /><Tab id="transactions" label="Transactions" n={all} /><Tab id="statements" label="Statements" n={d.recon.length} /></div>
-        {stab === "overview" && <div className="sv-ov">
-          <div className="dd-3"><div><small>OPENING BALANCE</small><b className="big">{fmt(s.opening_balance)}</b></div><div><small>TOTAL CREDITS</small><b className="big">{fmt(r.totalCredits)}</b></div><div><small>TOTAL DEBITS</small><b className="big">{fmt(r.totalDebits)}</b></div></div>
-          <div className="dd-3"><div><small>CLOSING BALANCE</small><b className="big">{fmt(s.closing_balance)}</b></div><div><small>TRANSACTIONS</small><b className="big">{r.txCount}</b></div><div><small>RECONCILIATION</small><b className={r.status === "PASS" ? "gt" : "wt"}>{r.status}</b></div></div>
-          <div className="dd-box" style={{ margin: "12px 0 0" }}><h4>Statement details</h4><p>{bank} · {month(s.period_end)} · {s.pdf_filename || "uploaded PDF"} · processing: <Badge>{s.status || "processing"}</Badge></p>
-            {r.averageDailyBalance !== null && <p>Average daily balance {fmt(r.averageDailyBalance)}{r.bankAverage ? ` (bank reports ${fmt(r.bankAverage)})` : ""}</p>}</div>
-          {warnings.length > 0 && <div className="dd-box" style={{ margin: "12px 0 0" }}><h4>Warnings</h4><ul className="dd-notes">{warnings.slice(0, 8).map((w, i) => <li key={i}>{w}</li>)}</ul></div>}</div>}
+        {stab === "overview" && <StatementOverview d={d} stmt={stmt} base={base} />}
         {stab === "transactions" && <div className="sv-tx">
           <form action={base} className="sv-f"><input type="hidden" name="stmt" value={stmt} /><input type="hidden" name="stab" value="transactions" /><input name="sq" defaultValue={sq} placeholder="Search title or amount" />
             <select name="ty" defaultValue={ty}><option value="">All types</option><option value="credit">Credits</option><option value="debit">Debits</option></select><button hidden type="submit">Search</button></form>
