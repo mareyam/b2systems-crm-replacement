@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { matchFunder, unavailableReason, type FunderRow } from "@/lib/funders/match";
 import type { Merchant } from "@/types";
+import { cleanName, nameKey } from "@/lib/funders/names";
 
 const f = (o: Partial<FunderRow> = {}): FunderRow => ({ funder_id: "F1", name: "Test Funder", active: "yes", vetted: "Vetted", tier: "Tier A", funding_range: "$10k – $500k", term_range: "3 – 12 months", country: "United States", states_any: "Alabama, Illinois, New York", states_none: "", restricted_industries: "Cannabis, Transportation (Trucking), Agriculture, Forestry, Fishing and Hunting", entity_rule: "Is none of", entity_types: "Sole Proprietorship", credit_score: "600", ...o });
 const m = (o: Partial<Merchant> = {}): Merchant => ({ merchant_id: "M", legal_name: "X", owner: "", address: "", industry: "Restaurants and Food Services", state: "IL", created_at: "", email: "", phone: "", time_in_business_months: "", credit_score: "650", updated_at: "", entity_type: "Limited Liability Company", ...o });
@@ -34,5 +35,13 @@ describe("B2 funder matching", () => {
     expect(unavailableReason("Lending Valley (PAUSE SUBS)")).toContain("PAUSE");
     expect(unavailableReason("Fintegra (60-Day On Hold)")).toContain("On Hold");
     expect(unavailableReason("Kapitus (1)")).toBe("");
+  });
+
+  it("recognises the same company across the two lists", () => {
+    expect(nameKey("IOU Financial")).toBe(nameKey("IOU"));
+    expect(nameKey("Kapitus")).toBe(nameKey("Kapitus (1)"));
+    expect(nameKey("FundKite")).toBe(nameKey("FundKite (1) (INACTIVE)"));
+    expect(nameKey("Kapitus")).not.toBe(nameKey("Kalamata"));
+    expect(cleanName("Fintegra (60-Day On Hold)")).toBe("Fintegra");
   });
 });
