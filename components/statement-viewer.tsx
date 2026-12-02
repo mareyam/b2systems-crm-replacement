@@ -1,7 +1,8 @@
 import Link from "next/link";
 import type { loadDeal } from "@/lib/server/deals";
 import { fmtDate } from "@/lib/money";
-import { TxList } from "./tx-list";
+import { TxInfinite } from "./tx-infinite";
+import { buildTxRows } from "@/lib/server/tx-rows";
 import { StatementOverview } from "./statement-overview";
 import { Badge } from "./ui";
 
@@ -15,7 +16,7 @@ export function StatementViewer({ d, base, stmt, stab, sq, ty }: { d: Deal; base
   if (!row) return <div className="sv"><div className="sv-h"><b>Statement not found</b><Link href={close} className="sv-x">✕</Link></div></div>;
   const s = row.statement, r = row.result, a = d.accounts.find((x) => x.account_id === s.account_id), bank = a?.bank_name || "Unknown", last = String(a?.account_last4 ?? "").padStart(4, "0");
   const here = (t: string, extra = "") => `${base}?stmt=${encodeURIComponent(stmt)}&stab=${t}${extra}`;
-  const txs = d.transactions.filter((t) => t.statement_id === stmt).filter((t) => (!ty || (ty === "credit" ? t.amount > 0 : t.amount < 0)) && (!sq || `${t.description} ${Math.abs(t.amount)}`.toLowerCase().includes(sq.toLowerCase()))).sort((x, y) => y.date.localeCompare(x.date));
+  const { rows: first, total: found } = buildTxRows(d, { stmt, q: sq, ty, limit: 50 });
   const all = d.transactions.filter((t) => t.statement_id === stmt).length;
   const warnings = row.checks?.extraction_warnings ?? [];
   const Tab = ({ id, label, n }: { id: string; label: string; n?: number }) => <Link href={here(id)} className={stab === id ? "on" : ""}>{label}{n !== undefined && <em>{n}</em>}</Link>;
@@ -29,9 +30,9 @@ export function StatementViewer({ d, base, stmt, stab, sq, ty }: { d: Deal; base
         {stab === "transactions" && <div className="sv-tx">
           <form action={base} className="sv-f"><input type="hidden" name="stmt" value={stmt} /><input type="hidden" name="stab" value="transactions" /><input name="sq" defaultValue={sq} placeholder="Search title or amount" />
             <select name="ty" defaultValue={ty}><option value="">All types</option><option value="credit">Credits</option><option value="debit">Debits</option></select><button hidden type="submit">Search</button></form>
-          <div className="sv-n">{txs.length} transaction{txs.length === 1 ? "" : "s"}</div>
-          <TxList txs={txs} accounts={d.accounts} statements={d.statements} openHref={(id) => `${base}?stmt=${encodeURIComponent(id)}&stab=overview`} />
-          {!txs.length && <div className="dempty">No transactions match</div>}</div>}
+          <div className="sv-n">{found} transaction{found === 1 ? "" : "s"}</div>
+          <TxInfinite key={`${stmt}|${sq}|${ty}`} dealId={d.deal.deal_id} base={base} initial={first} total={found} stmt={stmt} q={sq} ty={ty} />
+          {!found && <div className="dempty">No transactions match</div>}</div>}
         {stab === "statements" && <div className="sv-sl">{d.recon.map(({ statement: x, result: y }) => { const ac = d.accounts.find((z) => z.account_id === x.account_id); return <Link key={x.statement_id} href={`${base}?stmt=${encodeURIComponent(x.statement_id)}&stab=overview`} className={`dd-st link${x.statement_id === stmt ? " cur" : ""}`}><span className="ic">▦</span><div><b>{ac?.bank_name || "Unknown"} · {month(x.period_end)}</b><small>•••• {String(ac?.account_last4 ?? "").padStart(4, "0")} · {fmtDate(x.period_start)} – {fmtDate(x.period_end)}</small></div><span>{y.txCount} transactions</span><em className={y.status === "PASS" ? "g" : "w"} /></Link>; })}</div>}
       </aside></div></div>;
 }

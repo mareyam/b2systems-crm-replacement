@@ -8,7 +8,8 @@ import { Badge, Issues, Panel, Table } from "@/components/ui";
 import { ActionButton, StatusSelect } from "@/components/actions";
 import { Uploader } from "@/components/upload";
 import { fmt, fmtDate } from "@/lib/money";
-import { TxList } from "@/components/tx-list";
+import { TxInfinite } from "@/components/tx-infinite";
+import { buildTxRows } from "@/lib/server/tx-rows";
 import { StatementViewer } from "@/components/statement-viewer";
 
 const STEPS = [
@@ -105,7 +106,7 @@ export default async function Deal({ params, searchParams }: { params: Promise<{
           <div className="dd-3"><div><small>STATEMENT PERIOD</small><b>{periodStart ? `${fmtDate(periodStart)} – ${fmtDate(periodEnd!)}` : "—"}</b></div><div><small>SOURCES</small><b>{d.statements.length} statements</b></div><div><small>RECONCILIATION</small><b className={allPass ? "gt" : "wt"}>{d.recon.length ? (allPass ? "All reconciled" : "Not all reconciled") : "—"}</b></div></div></div>
         <div className="dd-box"><h4>Financial snapshot</h4><p>Core capacity and account-health metrics from the statements.</p>
           <div className="dd-3"><div><small><i className="b" />AVG. TRUE REVENUE</small><b className="big">{money("true_monthly_revenue")}</b><span>Revenue after exclusions</span></div><div><small><i className="y" />AVG. MONTHLY EXPENSES</small><b className="big">{money("monthly_expenses")}</b><span>Statement debits</span></div><div><small><i className="g" />AVG. DAILY BALANCE</small><b className="big">{money("average_daily_balance")}</b><span>{d.statements.length} contributing statements</span></div></div>
-          <div className="dd-4"><div><small>AVG. DEPOSITS / MONTH</small><b>{money("avg_monthly_deposits")}</b></div><div><small>NEGATIVE BALANCE DAYS</small><b>{g("negative_balance_days") ?? "—"}</b></div><div><small>NSF EVENTS</small><b>{g("nsf_count") ?? "—"}</b></div><div><small>LOW-BALANCE DAYS</small><b>{g("low_balance_days") ?? "—"}</b></div></div>
+          <div className="dd-4"><div><small>AVG. DEPOSITS / MONTH</small><b>{u.months.length ? Math.round((d.transactions.filter((t) => t.amount > 0).length / u.months.length) * 10) / 10 : "—"}</b></div><div><small>AVG. NEGATIVE DAYS</small><b>{g("negative_balance_days") ?? "—"}</b></div><div><small>AVG. NSF EVENTS</small><b>{u.months.length ? Math.round(((g("nsf_count") ?? 0) / u.months.length) * 10) / 10 : "—"}</b></div><div><small>AVG. LOW-BALANCE DAYS</small><b>{g("low_balance_days") ?? "—"}</b></div></div>
           <Link className="dd-all" href={`/underwriting${q}`}>View all metrics ›</Link></div>
         <div className="dd-box"><h4>Revenue and expenses</h4><p>Monthly true revenue and expenses from the statements.</p>
           {u.monthly.length ? <svg viewBox="0 0 560 190" className="dd-chart" role="img" aria-label="Monthly revenue and expenses">{[0, 0.5, 1].map((t) => <g key={t}><line x1="40" x2="556" y1={160 - t * 140} y2={160 - t * 140} stroke="#2c2f34" strokeDasharray="3 3" /><text x="0" y={164 - t * 140} fill="#9aa0a8" fontSize="9">{fmt(maxBar * t).replace(".00", "")}</text></g>)}
@@ -119,14 +120,11 @@ export default async function Deal({ params, searchParams }: { params: Promise<{
       {tab === "accounts" && <div className="dd-box"><h4>Accounts</h4><Table head={["Bank", "Account", "Holder"]} rows={d.accounts.map((a) => [a.bank_name, `•••• ${String(a.account_last4).padStart(4, "0")}`, a.account_holder])} empty="No accounts yet." /></div>}
       {tab === "positions" && <div className="dd-box"><h4>Positions</h4><Table head={["Funder", "Payment", "Est. monthly", "Confidence", "Status"]} rows={positions.map((p) => [p.funder_name, `${fmt(p.payment_amount)} ${p.frequency}`, fmt(p.est_monthly_repayment), p.confidence, <Badge key="s">{p.verification_status}</Badge>])} empty="None detected." /></div>}
       {tab === "transactions" && (() => {
-        const all = [...d.transactions].filter((t) => (!ty || (ty === "credit" ? t.amount > 0 : t.amount < 0)) && (!tq || `${t.description} ${Math.abs(t.amount)}`.toLowerCase().includes(tq.toLowerCase()))).sort((x, y) => y.date.localeCompare(x.date)), PER = 25;
-        const pages = Math.max(1, Math.ceil(all.length / PER)), pg = Math.min(Math.max(1, Number(tp) || 1), pages), rows = all.slice((pg - 1) * PER, pg * PER);
-        const link = (n: number) => `${base}?panel=bank&tab=transactions&tp=${n}${tq ? `&tq=${encodeURIComponent(tq)}` : ""}${ty ? `&ty=${ty}` : ""}`;
+        const { rows: first, total: found } = buildTxRows(d, { q: tq, ty, limit: 50 });
         return <div className="dd-box"><form action={base} className="sv-f"><input type="hidden" name="panel" value="bank" /><input type="hidden" name="tab" value="transactions" /><input name="tq" defaultValue={tq} placeholder="Search title or amount" /><select name="ty" defaultValue={ty}><option value="">All types</option><option value="credit">Credits</option><option value="debit">Debits</option></select><button hidden type="submit">Search</button></form>
-          <div className="sv-n">{all.length} transaction{all.length === 1 ? "" : "s"}</div>
-          <TxList txs={rows} accounts={d.accounts} statements={d.statements} openHref={(id) => `${base}?stmt=${encodeURIComponent(id)}&stab=overview`} />
-          {!rows.length && <div className="dempty">No transactions{tq || ty ? " match" : " yet"}</div>}
-          <div className="dd-pg"><span>{all.length ? `${(pg - 1) * PER + 1}–${Math.min(pg * PER, all.length)} of ${all.length}` : "0"}</span><span>{pg > 1 && <Link href={link(pg - 1)}>‹ Previous</Link>}{pg < pages && <Link href={link(pg + 1)}>Next ›</Link>}</span></div></div>;
+          <div className="sv-n">{found} transaction{found === 1 ? "" : "s"}</div>
+          <TxInfinite key={`${tq}|${ty}`} dealId={d.deal.deal_id} base={base} initial={first} total={found} q={tq} ty={ty} />
+          {!found && <div className="dempty">No transactions{tq || ty ? " match" : " yet"}</div>}</div>;
       })()}
       {tab === "statements" && <div className="dd-box"><h4>Statement periods</h4><p>Parsed account and period records from the uploaded bank statement PDFs.</p>
         {d.recon.map(({ statement: s, result: r }) => { const acc = d.accounts.find((x) => x.account_id === s.account_id); const inner = <><span className="ic">▦</span><div><b>{acc?.bank_name || "Bank"}</b><small>•••• {String(acc?.account_last4 ?? "").padStart(4, "0")} · {fmtDate(s.period_start)} – {fmtDate(s.period_end)}{s.drive_file_id ? " · open statement ›" : " · no PDF stored"}</small></div><span>{r.txCount} transactions</span><em className={r.status === "PASS" ? "g" : "w"} /></>; return <Link key={s.statement_id} className="dd-st link" href={`${base}?stmt=${encodeURIComponent(s.statement_id)}&stab=overview`}>{inner}</Link>; })}
