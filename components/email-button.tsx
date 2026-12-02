@@ -8,6 +8,11 @@ export interface EmailSetup { dealId: string; ctx: EmailContext; from: string; c
 export interface EmailTarget { group: "b2" | "alex"; lenderKey: string; lenderName: string; emails: string[]; portal: string }
 const store = { get: (k: string) => { try { return localStorage.getItem(k) ?? ""; } catch { return ""; } }, set: (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* ignore */ } } };
 
+/** One of the three boxes at the top. It lives outside the pop-up component so typing never rebuilds it and the cursor stays put. */
+function FillBox({ label, hint, value, onChange, disabled }: { label: string; hint: string; value: string; onChange: (v: string) => void; disabled: boolean }) {
+  return <label className={`em-fld${value.trim() ? " ok" : ""}`}><span>{label}</span><input value={value} onChange={(e) => onChange(e.target.value)} placeholder={hint} aria-label={label} disabled={disabled} /></label>;
+}
+
 /** "Write email" next to a matching lender. Fill in three boxes at the top and the message writes itself; Send goes through GoHighLevel. */
 export function EmailButton({ setup, target }: { setup: EmailSetup; target: EmailTarget }) {
   const router = useRouter();
@@ -26,7 +31,6 @@ export function EmailButton({ setup, target }: { setup: EmailSetup; target: Emai
     try { await api(`/api/deals/${encodeURIComponent(setup.dealId)}/outreach`, "POST", { lenderKey: target.lenderKey, lenderName: target.lenderName, group: target.group, to: to.trim(), subject, body, resend: !!prior }); setDone(true); router.refresh(); }
     catch (e) { setErr(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
   }
-  const Field = ({ k, label, hint }: { k: keyof typeof fill; label: string; hint: string }) => <label className={`em-fld${fill[k].trim() ? " ok" : ""}`}><span>{label}</span><input value={fill[k]} onChange={(e) => set(k, e.target.value)} placeholder={hint} aria-label={label} disabled={!!edited} /></label>;
   return <>
     <button className="em-btn" onClick={show}>{prior ? "Write another" : "Write email"}</button>
     {prior && <small className="em-sent" title={`To ${prior.to}`}>Emailed {prior.at.slice(0, 10)}</small>}
@@ -39,7 +43,7 @@ export function EmailButton({ setup, target }: { setup: EmailSetup; target: Emai
           {target.emails.length > 1 && <div className="em-sug">{target.emails.map((m) => <button key={m} className={m === to ? "on" : ""} onClick={() => setTo(m)}>{m}</button>)}</div>}
           {!target.emails.length && <p className="em-warn">{target.portal ? <>This lender may use a portal: <b>{target.portal}</b>. </> : null}No email address is on file, so type one above.</p>}
           <div className="em-fill"><div className="em-ft">Fill in these three. The email below updates as you type.</div>
-            <div className="em-three"><Field k="name" label="Your name" hint="Maryam" /><Field k="amount" label="Amount requested" hint="$150,000" /><Field k="purpose" label="Use of funds" hint="Equipment, payroll, inventory…" /></div></div>
+            <div className="em-three"><FillBox label="Your name" hint="Maryam" value={fill.name} onChange={(v) => set("name", v)} disabled={!!edited} /><FillBox label="Amount requested" hint="$150,000" value={fill.amount} onChange={(v) => set("amount", v)} disabled={!!edited} /><FillBox label="Use of funds" hint="Equipment, payroll, inventory…" value={fill.purpose} onChange={(v) => set("purpose", v)} disabled={!!edited} /></div></div>
         </div>
         <label className="em-sub"><span>Subject</span><input value={subject} onChange={(e) => setEdited({ subject: e.target.value, body })} aria-label="Subject" /></label>
         <textarea value={body} onChange={(e) => setEdited({ subject, body: e.target.value })} aria-label="Message" />
