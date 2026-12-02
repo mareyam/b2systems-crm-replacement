@@ -9,7 +9,7 @@ import { Uploader } from "@/components/upload";
 import { fmt, fmtDate } from "@/lib/money";
 export default async function Deal({ params }: { params: Promise<{ id: string }> }) {
   const d = await loadDeal(repo(), (await params).id);
-  const history = (await repo().find("Deal_Status_History", { deal_id: d.deal.deal_id })) as unknown as Record<string, string>[] as { changed_at: string; old_status: string; new_status: string; changed_by: string; note: string }[];
+  const history = (await repo().find("Deal_Status_History", { deal_id: d.deal.deal_id }).catch(() => [])) as unknown as Record<string, string>[] as { changed_at: string; old_status: string; new_status: string; changed_by: string; note: string }[];
   const q = `?deal=${encodeURIComponent(d.deal.deal_id)}`, url = `/api/deals/${encodeURIComponent(d.deal.deal_id)}`;
   return <>
     <PageHeader title={d.merchant.legal_name} sub={<>{d.deal.deal_id} · <Link className="link" href={`/merchants/${d.merchant.merchant_id}`}>Merchant profile</Link></>}>

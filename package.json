@@ -14,6 +14,7 @@
     "sheets:setup": "tsx --env-file=.env.local scripts/sheets-setup.ts",
     "google:key": "node scripts/import-service-account.mjs",
     "sheets:migrate-copy": "tsx --env-file=.env.local scripts/migrate-copy.ts",
+    "import:lenders": "tsx --env-file=.env.local scripts/import-lenders.ts",
     "test:live-copy": "tsx --env-file=.env.local scripts/live-test.ts"
   },
   "dependencies": {
@@ -23,6 +24,7 @@
     "openai": "^7.66.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "read-excel-file": "^9.3.20",
     "zod": "^4.6.7"
   },
   "devDependencies": {

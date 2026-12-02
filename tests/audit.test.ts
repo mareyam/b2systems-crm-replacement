@@ -46,6 +46,7 @@ describe("audit fixes", () => {
     expect(suggest("OWNER DEPOSIT", 500).key).toBe("owner_contribution");
     expect(suggest("RETURNED ITEM CHARGEBACK", 40).key).toBe("returned_payment");
     expect(suggest("MERCHANT CASH ADVANCE FUNDING", 20000).key).toBe("mca_funding");
+    expect(suggest("REGULAR DEPOSIT TO CHECKING", 38000).key).toBe("check_deposit");
     expect(suggest("RENT PAYMENT", -2000).key).toBe("rent");
     expect(suggest("COMCAST BUSINESS", -150).key).toBe("utilities");
     const u = run([tx("2026-08-02", "OWNER DEPOSIT", 5000), tx("2026-08-03", "SHIFT4 PYMT PROC", 100)]);

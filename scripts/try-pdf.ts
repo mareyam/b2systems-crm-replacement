@@ -1,0 +1,27 @@
+/** Runs one real PDF through the full pipeline in LOCAL mode only (.local-data). Never touches Google. */
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+import { Repository } from "../lib/google-sheets/repository";
+import { localSheetsClient } from "../lib/google-sheets/local-client";
+import { localStore } from "../lib/google-drive/drive";
+import { ingestStatement } from "../lib/bank-statements/ingest";
+import { extractStatement } from "../lib/bank-statements/extract";
+import { loadDeal, saveAnalysis } from "../lib/server/deals";
+if (process.env.DATA_BACKEND !== "local") throw new Error("Run with DATA_BACKEND=local");
+const [file, name = "TRY PDF MERCHANT"] = process.argv.slice(2);
+const dir = path.join(process.cwd(), ".local-data");
+const repo = new Repository(localSheetsClient(path.join(dir, "book.json")), 0);
+await repo.setupSchema();
+const now = new Date().toISOString(), tag = Date.now().toString(36).toUpperCase();
+const merchant_id = `MER-${tag}`, deal_id = `DEAL-${tag}`;
+await repo.create("Merchants", [{ merchant_id, legal_name: name, created_at: now, updated_at: now }]);
+await repo.create("Deals", [{ deal_id, merchant_id, status: "new", created_at: now, updated_at: now }]);
+const res = await ingestStatement({ repo, files: localStore(path.join(dir, "pdfs")), extract: extractStatement }, { dealId: deal_id, filename: path.basename(file), data: await readFile(file), actor: "try-pdf" });
+console.log(JSON.stringify(res, null, 1).slice(0, 3000));
+await saveAnalysis(repo, deal_id, "try-pdf");
+const d = await loadDeal(repo, deal_id);
+const r = d.recon[0].result;
+console.log({ deal_id, tx: d.transactions.length, opening: d.statements[0]?.opening_balance, closing: d.statements[0]?.closing_balance, credits: r.totalCredits, debits: r.totalDebits, status: r.status, balance: r.balance, daily: r.daily });
+console.table(d.underwriting.metrics.filter((m) => m.value !== null).map((m) => ({ metric: m.name, value: m.value })));
+console.log("reviews:", d.reviews.length, "positions:", d.positions.map((p) => `${p.funder_name} ${p.verification_status}`), "risks:", d.risks.map((x) => x.category));
+console.log("lenders:", d.matches.reduce((a: Record<string, number>, m) => ({ ...a, [m.status]: (a[m.status] ?? 0) + 1 }), {}));

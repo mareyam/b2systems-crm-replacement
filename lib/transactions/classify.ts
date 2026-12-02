@@ -29,7 +29,7 @@ const CREDIT_RULES: [RegExp, CategoryKey, string?][] = [
   [/RETURNED|\bRTN\b|REVERSAL|REFUND/i, "returned_payment", "Returned or reversed payment. Excluded from revenue."],
   [/\bLOAN\b|ADVANCE|FUNDING|CAPITAL|LENDING|\bSBA\b/i, "loan_proceeds", "Possible loan or advance proceeds. Excluded from revenue until confirmed."],
   [/SHIFT4|SQUARE|TOAST|CLOVER|STRIPE|MERCHANT|HEARTLAND|WORLDPAY|PYMT PROC|BANKCARD|DOORDASH|UBER|GRUBHUB/i, "true_revenue"],
-  [/^(MOBILE |REMOTE )?DEPOSIT\b|CHECK DEPOSIT/i, "check_deposit", "Check/cash deposit, not a card settlement. Confirm it is business revenue."],
+  [/^(MOBILE |REMOTE |REGULAR |BRANCH |ATM |COUNTER )?DEPOSIT\b|CHECK DEPOSIT|DEPOSIT TO (CHECKING|SAVINGS)/i, "check_deposit", "Check/cash deposit, not a card settlement. Confirm it is business revenue."],
 ];
 
 export function suggest(description: string, amount: number): Suggestion {
