@@ -15,6 +15,7 @@
     "google:key": "node scripts/import-service-account.mjs",
     "sheets:migrate-copy": "tsx --env-file=.env.local scripts/migrate-copy.ts",
     "import:lenders": "tsx --env-file=.env.local scripts/import-lenders.ts",
+    "import:funders": "tsx --env-file=.env.local scripts/import-funders.ts",
     "test:live-copy": "tsx --env-file=.env.local scripts/live-test.ts"
   },
   "dependencies": {

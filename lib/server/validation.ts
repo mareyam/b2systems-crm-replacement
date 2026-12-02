@@ -11,4 +11,5 @@ export const DEAL_STATUSES = [
   "new", "processing", "awaiting review", "in underwriting", "approved to submit", "declined", "closed",
   "new lead", "application received", "documents requested", "documents received", "underwriting", "ready for lender submission",
   "submitted to lender", "offers received", "approved", "funded",
+  "new submission", "iso review", "offer", "request contract", "contract", "final & stips", "deal won", "deal lost",
 ] as const;

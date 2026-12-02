@@ -17,6 +17,7 @@ export const TABS = {
   Risk_Flags: t("flag_id", "flag_id deal_id category severity explanation supporting_tx_ids supporting_metrics review_status reviewed_by reviewed_at created_at", "merchant_id"),
   Lenders: t("lender_id", "lender_id lender_name min_monthly_revenue min_time_in_business_months min_credit_score min_avg_daily_balance max_nsf_per_month max_negative_days max_existing_positions restricted_industries allowed_states min_funding max_funding source_note"),
   Lender_Matches: t("match_id", "match_id deal_id lender_id status requirements_met requirements_not_met missing_information match_reasons rejection_reasons evaluated_at review_status", "merchant_id"),
+  Funders: t("funder_id", "funder_id name active vetted trade_name legal_name entity_type website submission_method submission_email phone languages address tier funding_range term_range country states_any states_none restricted_industries entity_rule entity_types credit_score decision_maker title published_email email_status source_page"),
   Deal_Status_History: t("history_id", "history_id deal_id merchant_id old_status new_status changed_by changed_at note"),
   Jobs: t("job_id", "job_id deal_id statement_id job_type status started_at finished_at error_message attempts created_by", "merchant_id pdf_filename file_sha256"),
   Audit_Log: t("audit_id", "audit_id entity_type entity_id action old_value new_value actor timestamp", "merchant_id"),
