@@ -51,7 +51,7 @@ export default async function Deal({ params, searchParams }: { params: Promise<{
 
   return <div className="dd">
     <nav className="dd-bc"><Link href="/deals">Deals</Link> <span>›</span> {m.legal_name}</nav>
-    <h1 className="dd-title">{m.legal_name}</h1>
+    <div className="dd-toprow"><h1 className="dd-title">{m.legal_name}</h1><div className="dd-ctl"><StatusSelect url={url} value={d.deal.status} options={DEAL_STATUSES} extra={{ expectedUpdatedAt: d.deal.updated_at }} /><Link className="btn" href={`${base}/report`}>Report</Link><ActionButton url={`${url}/analysis`} label="Run analysis and save" primary /></div></div>
     <div className="dd-grid">
       <section>
         <div className="dd-prog"><span>Steps</span>{!lost && <span>{cur + 1} of {STEPS.length}</span>}</div>
@@ -82,23 +82,13 @@ export default async function Deal({ params, searchParams }: { params: Promise<{
           <Link className="dd-row box" href={tabLink("summary")}><span className="ic">▦</span><div><b>Bank analysis</b><small><em className={allPass ? "g" : "w"} />{d.recon.length ? `${d.recon.filter((r) => r.result.status === "PASS").length} reconciled` : "No statements yet"}</small></div><i>›</i></Link>
           <div className="dd-row box"><span className="ic">◌</span><div><b>Communications</b><small>No communication channel available</small></div></div>
           <div className="dd-foot"><span>Created {long(d.deal.created_at)}</span><span>Processed {ago(d.deal.updated_at)}</span></div>
-          <a className="dd-more" href="#workspace">More details</a></div>
+          <Link className="dd-more" href={tabLink("summary")}>More details</Link></div>
       </aside>
     </div>
 
     <FunderMatches b2={d.funderMatches} alex={d.matches} />
 
-    <section id="workspace" className="dd-ws"><h2>Deal workspace</h2>
-      <div className="bar"><StatusSelect url={url} value={d.deal.status} options={DEAL_STATUSES} extra={{ expectedUpdatedAt: d.deal.updated_at }} />
-        {[["transactions", "Transactions"], ["underwriting", "Underwriting"], ["lenders", "Lender matching"]].map(([h, l]) => <Link key={h} className="btn" href={`/${h}${q}`}>{l}</Link>)}<Link className="btn" href={`${base}/report`}>Report</Link><ActionButton url={`${url}/analysis`} label="Run analysis and save" primary /></div>
-      <Panel title="Merchant information"><Table head={["Owner", "Industry", "State", "Address", "Contact"]} rows={[[m.owner, m.industry, m.state, m.address, [m.email, m.phone].filter(Boolean).join(" · ") || "—"]]} /></Panel>
-      <Panel title="Bank accounts"><Table head={["Bank", "Account", "Holder"]} rows={d.accounts.map((a) => [a.bank_name, `•••• ${String(a.account_last4).padStart(4, "0")}`, a.account_holder])} /></Panel>
-      <Issues issues={d.issues} /><Reviews reviews={d.reviews} />
-      <Panel title="Status history"><Table head={["When", "From", "To", "By", "Note"]} rows={[...history].sort((a, b) => b.changed_at.localeCompare(a.changed_at)).map((h) => [h.changed_at, h.old_status || "—", h.new_status, h.changed_by, h.note])} empty="No status changes recorded yet." /></Panel>
-      <Uploader dealId={d.deal.deal_id} />
-      <Panel title="Statements"><Table head={["Period", "File", "Transactions", "Closing", "Processing", "Reconciliation"]} rows={d.recon.map(({ statement: s, result: r }) => [`${fmtDate(s.period_start)} – ${fmtDate(s.period_end)}`, s.drive_file_id ? <a key="a" className="link" href={`/api/statements/${s.statement_id}/pdf`} target="_blank">{s.pdf_filename}</a> : s.pdf_filename, r.txCount, fmt(s.closing_balance), <Badge key="p">{s.status}</Badge>, <Badge key="r">{r.status}</Badge>])} /></Panel>
-      <Panel title="Processing log"><Table head={["Started", "Status", "Statement", "Errors / warnings"]} rows={d.jobs.slice(-10).reverse().map((j) => { const x = j as unknown as Record<string, string>; return [x.started_at, <Badge key="b">{x.status}</Badge>, x.statement_id, <span key="e" className="whitespace-pre-wrap">{x.error_message}</span>]; })} empty="No uploads yet." /></Panel>
-    </section>
+    {(d.issues.length > 0 || d.reviews.some((r) => r.status === "open")) && <section className="dd-ws" id="needs-review"><Issues issues={d.issues} /><Reviews reviews={d.reviews} /></section>}
 
     {stmt && <StatementViewer d={d} base={base} stmt={stmt} stab={stab} sq={sq} ty={ty} />}
     {panel === "bank" && !stmt && <aside className="drawer dd-drawer"><Link href={base} className="x">✕</Link>
