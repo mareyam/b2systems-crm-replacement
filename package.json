@@ -17,6 +17,7 @@
     "import:lenders": "tsx --env-file=.env.local scripts/import-lenders.ts",
     "import:funders": "tsx --env-file=.env.local scripts/import-funders.ts",
     "setup:main": "tsx --env-file=.env.local scripts/setup-main.ts",
+    "clear:main": "tsx --env-file=.env.local scripts/clear-main.ts",
     "test:live-copy": "tsx --env-file=.env.local scripts/live-test.ts"
   },
   "dependencies": {

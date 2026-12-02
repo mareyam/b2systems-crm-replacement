@@ -1,5 +1,6 @@
 const has = (k: string) => !!process.env[k]?.trim();
 export const backend = () => (process.env.DATA_BACKEND === "local" ? "local" : "google") as "local" | "google";
+export const fundersSpreadsheetId = () => process.env.GOOGLE_FUNDERS_SPREADSHEET_ID?.trim() ?? "";
 export const spreadsheetId = () => process.env.GOOGLE_SPREADSHEET_ID?.trim() ?? "";
 export const googleAuthMode = () =>
   has("GOOGLE_OAUTH_REFRESH_TOKEN") && has("GOOGLE_OAUTH_CLIENT_ID") && has("GOOGLE_OAUTH_CLIENT_SECRET") ? "oauth"

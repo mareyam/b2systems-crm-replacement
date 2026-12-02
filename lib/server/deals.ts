@@ -5,6 +5,7 @@ import { detectFunding } from "@/lib/funding/detect";
 import { underwrite } from "@/lib/underwriting/metrics";
 import { detectRisks } from "@/lib/risk-analysis/risks";
 import { matchFunder, type FunderRow } from "@/lib/funders/match";
+import { referenceData } from "./reference";
 import { matchLender } from "@/lib/lender-matching/match";
 import type { ExtractionReview, FundingPosition, RiskFlag } from "@/types";
 import { scopeDeal } from "@/lib/data/integrity";
@@ -15,8 +16,9 @@ import { randomId, stableId } from "@/lib/ids";
 
 /** Loads a deal and computes every derived result live from current transactions. */
 export async function loadDeal(repo: DataStore, dealId: string) {
-  const [deals, merchants, accounts, statements, txs, checks, positions, flags, lenders, jobs, balances, reviews, funders] = await repo.listMany(
-    ["Deals", "Merchants", "Accounts", "Statements", "Transactions", "Statement_Checks", "Funding_Positions", "Risk_Flags", "Lenders", "Jobs", "Daily_Balances", "Extraction_Reviews", "Funders"]);
+  const ref = await referenceData(repo);
+  const [deals, merchants, accounts, statements, txs, checks, positions, flags, , jobs, balances, reviews] = await repo.listMany(
+    ["Deals", "Merchants", "Accounts", "Statements", "Transactions", "Statement_Checks", "Funding_Positions", "Risk_Flags", "Lenders", "Jobs", "Daily_Balances", "Extraction_Reviews"]);
   const deal = deals.map(R.toDeal).find((d) => d.deal_id === dealId);
   if (!deal) throw notFound("Deal");
   const merchant = merchants.map(R.toMerchant).find((m) => m.merchant_id === deal.merchant_id);
@@ -49,8 +51,8 @@ export async function loadDeal(repo: DataStore, dealId: string) {
     return s ? { ...f, review_status: s.review_status === "no longer triggered" ? "open" : s.review_status, reviewed_by: s.reviewed_by, reviewed_at: s.reviewed_at, created_at: s.created_at, saved: true } : { ...f, saved: false };
   });
   const active = merged.filter((p) => p.verification_status !== "rejected");
-  const matches = lenders.map(R.toLender).map((l) => matchLender(l, merchant, u, active.filter((p) => p.verification_status === "confirmed").length, active.filter((p) => ["unverified", "suspected"].includes(p.verification_status)).length, recon.every((r) => r.result.status === "PASS")));
-  const funderMatches = funders.map((f) => matchFunder(f as unknown as FunderRow, merchant));
+  const matches = ref.lenders.map((l) => matchLender(l, merchant, u, active.filter((p) => p.verification_status === "confirmed").length, active.filter((p) => ["unverified", "suspected"].includes(p.verification_status)).length, recon.every((r) => r.result.status === "PASS")));
+  const funderMatches = ref.funders.map((f) => matchFunder(f as unknown as FunderRow, merchant));
   return { funderMatches, issues: scope.issues, reviews: mine(reviews.map((r) => r as unknown as ExtractionReview)), deal, merchant, accounts: scope.accounts.map(R.toAccount), statements: st, transactions, recon, positions: merged, underwriting: u, risks, savedFlags, matches, jobs: mine(jobs.map((j) => j as typeof j & { deal_id: string })) };
 }
 

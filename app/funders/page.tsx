@@ -3,7 +3,7 @@ import { repo } from "@/lib/server/context";
 import { nameKey, cleanName } from "@/lib/funders/names";
 import { unavailableReason } from "@/lib/funders/match";
 import type { Lender } from "@/types";
-import { toLender } from "@/lib/google-sheets/records";
+import { referenceData } from "@/lib/server/reference";
 
 interface B2 { funder_id: string; name: string; active: string; vetted: string; trade_name: string; legal_name: string; entity_type: string; website: string; submission_method: string; submission_email: string; phone: string; languages: string; address: string; tier: string; funding_range: string; term_range: string; country: string; states_any: string; states_none: string; restricted_industries: string; entity_types: string; entity_rule: string; credit_score: string }
 interface Item { key: string; name: string; b2?: B2; alex?: Lender; state: string; tier: string; open: boolean }
@@ -16,8 +16,8 @@ const money = (v: string) => (v && Number.isFinite(Number(v)) ? `$${Number(v).to
 export default async function Funders({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sp = await searchParams;
   const { q = "", status = "", method = "", tier = "", state = "", country = "", list = "", f = "", page = "1" } = sp;
-  const [b2Rows, lenderRows] = await Promise.all([repo().list("Funders").catch(() => []), repo().list("Lenders").catch(() => [])]);
-  const b2s = b2Rows as unknown as B2[], lenders = lenderRows.map(toLender);
+  const ref = await referenceData(repo());
+  const b2s = ref.funders as unknown as B2[], lenders = ref.lenders;
 
   // one row per company: the B2 directory first, then workbook lenders that are not already in it
   const byKey = new Map<string, Lender>(); for (const l of lenders) if (!byKey.has(nameKey(l.lender_name))) byKey.set(nameKey(l.lender_name), l);
@@ -36,6 +36,7 @@ export default async function Funders({ searchParams }: { searchParams: Promise<
 
   return <div className="dash">
     <div className="dash-head"><h1>Funders</h1></div>
+    {ref.error && <div className="err" style={{ marginBottom: 12 }}><b>Could not read the funders spreadsheet.</b> {ref.error}</div>}
     <div className="fl-sum"><span><b>{b2s.length}</b> B2 System Lenders</span><span><b>{lenders.length}</b> Alex&apos;s Lenders</span><span><b>{items.length}</b> in total, with {items.filter((x) => x.b2 && x.alex).length} on both lists</span></div>
     <form className="filters" action="/funders"><input type="hidden" name="q" value={q} />
       <Sel name="list" label="List" val={list} opts={[["b2", "B2 System Lenders"], ["alex", "Alex's Lenders"]]} />
