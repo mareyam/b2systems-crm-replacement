@@ -3,7 +3,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState, type ReactNode } from "react";
 
-const I = ({ d }: { d: ReactNode }) => <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>{d}</svg>;
+const I = ({ d }: { d: ReactNode }) => <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>{d}</svg>;
 const ICON = {
   dash: <I d={<><rect x="3" y="3" width="7" height="7" rx="2" /><rect x="14" y="3" width="7" height="7" rx="2" /><rect x="3" y="14" width="7" height="7" rx="2" /><rect x="14" y="14" width="7" height="7" rx="2" /></>} />,
   chat: <I d={<path d="M4 5h16v11H9l-5 4V5z" />} />,
@@ -41,7 +41,7 @@ function Row({ it, path, sub }: { it: Item; path: string; sub?: boolean }) {
 
 export function Nav() {
   const path = usePathname();
-  const [open, setOpen] = useState<Record<string, boolean>>({ Contacts: true, Analytics: true, Underwriting: true });
+  const [open, setOpen] = useState<Record<string, boolean>>({ Contacts: true, Analytics: true, Underwriting: false });
   return (
     <aside className="sidebar">
       <div className="sb-brand"><span className="sb-logo">B2</span><span>SYSTEMS</span></div>
@@ -57,7 +57,13 @@ export function Nav() {
           </div>
         ))}
       </nav>
-      <div className="sb-user"><span className="sb-avatar">U</span><div><b>Underwriter</b><small>Local workspace</small></div></div>
+      <div className="sb-bottom">
+        <div className="sb-help"><b>Any questions?</b><span>Book a call to talk to us.</span><button type="button" disabled title="Not available in this app"><svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M6.6 10.8a15 15 0 006.6 6.6l2.2-2.2a1 1 0 011-.25 11 11 0 003.5.56 1 1 0 011 1V20a1 1 0 01-1 1A17 17 0 013 4a1 1 0 011-1h3.5a1 1 0 011 1 11 11 0 00.56 3.5 1 1 0 01-.25 1z" /></svg>Book a walkthrough</button></div>
+        <div className="sb-credits"><b>Trial credits remaining</b><div className="sb-cr"><span>InFlow</span><span>— remaining</span></div><div className="sb-bar"><i style={{ width: "0%" }} /></div>
+          <button type="button" disabled className="sb-bill" title="Not available in this app">View billing</button>
+          <p>Before your credits run out, <u>Talk to sales</u> about more favorable volume pricing.</p></div>
+        <div className="sb-user"><span className="sb-avatar">U</span><div><b>Underwriter</b><small>Local workspace</small></div><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M9 6l6 6-6 6" /></svg></div>
+      </div>
     </aside>
   );
 }
