@@ -51,7 +51,7 @@ export default async function Deal({ params, searchParams }: { params: Promise<{
 
   return <div className="dd">
     <nav className="dd-bc"><Link href="/deals">Deals</Link> <span>›</span> {m.legal_name}</nav>
-    <div className="dd-toprow"><h1 className="dd-title">{m.legal_name}</h1><div className="dd-ctl"><StatusSelect url={url} value={d.deal.status} options={DEAL_STATUSES} extra={{ expectedUpdatedAt: d.deal.updated_at }} /><Link className="btn" href={`${base}/report`}>Report</Link><ActionButton url={`${url}/analysis`} label="Run analysis and save" primary /></div></div>
+    <div className="dd-toprow"><h1 className="dd-title">{m.legal_name}</h1><div className="dd-ctl"><StatusSelect url={url} value={d.deal.status} options={DEAL_STATUSES} extra={{ expectedUpdatedAt: d.deal.updated_at }} /><Link className="btn" href={tabLink("statements")}>Add statements</Link><Link className="btn" href={`${base}/report`}>Report</Link><ActionButton url={`${url}/analysis`} label="Run analysis and save" primary /></div></div>
     <div className="dd-grid">
       <section>
         <div className="dd-prog"><span>Steps</span>{!lost && <span>{cur + 1} of {STEPS.length}</span>}</div>
@@ -116,7 +116,7 @@ export default async function Deal({ params, searchParams }: { params: Promise<{
           <TxInfinite key={`${tq}|${ty}`} dealId={d.deal.deal_id} base={base} initial={first} total={found} q={tq} ty={ty} />
           {!found && <div className="dempty">No transactions{tq || ty ? " match" : " yet"}</div>}</div>;
       })()}
-      {tab === "statements" && <div className="dd-box"><h4>Statement periods</h4><p>Parsed account and period records from the uploaded bank statement PDFs.</p>
+      {tab === "statements" && <div className="dd-box"><Uploader dealId={d.deal.deal_id} /><h4 style={{ marginTop: 18 }}>Statement periods</h4><p>Parsed account and period records from the uploaded bank statement PDFs.</p>
         {d.recon.map(({ statement: s, result: r }) => { const acc = d.accounts.find((x) => x.account_id === s.account_id); const inner = <><span className="ic">▦</span><div><b>{acc?.bank_name || "Bank"}</b><small>•••• {String(acc?.account_last4 ?? "").padStart(4, "0")} · {fmtDate(s.period_start)} – {fmtDate(s.period_end)}{s.drive_file_id ? " · open statement ›" : " · no PDF stored"}</small></div><span>{r.txCount} transactions</span><em className={r.status === "PASS" ? "g" : "w"} /></>; return <Link key={s.statement_id} className="dd-st link" href={`${base}?stmt=${encodeURIComponent(s.statement_id)}&stab=overview`}>{inner}</Link>; })}
         {!d.recon.length && <div className="dempty">No statements yet</div>}</div>}
     </aside>}
