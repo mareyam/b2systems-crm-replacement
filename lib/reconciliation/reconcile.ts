@@ -70,7 +70,12 @@ export function reconcile(s: Statement, txs: Transaction[], checks?: StatementCh
     for (const t of txs) (by[t.date] ??= []).push(t);
     // statements list rows oldest-first or newest-first; a day ends on its last row in the first case and its first row in the second
     const newestFirst = txs.length > 1 && txs[0].date > txs[txs.length - 1].date;
-    for (const [d, list] of Object.entries(by)) { const end = newestFirst ? list[0] : list[list.length - 1]; if (end.running_balance !== null) fromRows[d] = end.running_balance; }
+    for (const [d, list] of Object.entries(by)) {
+      // rows on one date have no reliable order, so prefer the row whose balance is the day's calculated close; otherwise go by the listing order
+      const match = list.find((t) => t.running_balance !== null && eod[d] !== undefined && same(t.running_balance, eod[d]));
+      const end = match ?? (newestFirst ? list[0] : list[list.length - 1]);
+      if (end.running_balance !== null) fromRows[d] = end.running_balance;
+    }
   }
   const reference = Object.keys(stated).length ? stated : fromRows;
   const days = Object.keys(reference).sort().map((date) => ({ date, statement: reference[date], calculated: eod[date] as number | undefined, ok: eod[date] !== undefined && same(eod[date], reference[date]) }));
