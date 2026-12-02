@@ -43,12 +43,23 @@ export function reconcile(s: Statement, txs: Transaction[], checks?: StatementCh
   const count: Result = expectedCount === null ? "unavailable" : expectedCount === txs.length ? "pass" : "fail";
 
   const sections = (checks?.sections ?? []).map((x) => {
-    const rows = txs.filter((t) => x.sections.includes(t.pdf_section));
-    const amount = sum(rows.map((t) => Math.abs(t.amount)));
-    const ok = (x.count === null || x.count === rows.length) && (x.amount === null || same(x.amount, amount));
-    return { ...x, extractedCount: rows.length, extractedAmount: amount, result: (ok ? "pass" : "fail") as Result };
+    // a summary line that names its PDF sections is checked against those rows. One that does not (the common case) is checked
+    // against the statement's own totals by its label, and anything we cannot place is left unverified instead of failed.
+    if (x.sections.length) {
+      const rows = txs.filter((t) => x.sections.includes(t.pdf_section));
+      const amount = sum(rows.map((t) => Math.abs(t.amount)));
+      const ok = (x.count === null || x.count === rows.length) && (x.amount === null || same(x.amount, amount));
+      return { ...x, extractedCount: rows.length, extractedAmount: amount, result: (ok ? "pass" : "fail") as Result };
+    }
+    const label = x.label.toLowerCase();
+    const against = /opening|previous|beginning/.test(label) ? { n: null, v: s.opening_balance } : /closing|ending/.test(label) ? { n: null, v: s.closing_balance }
+      : /deposit|credit/.test(label) ? { n: credits.length, v: totalCredits } : /withdraw|debit/.test(label) ? { n: debits.length, v: totalDebits } : null;
+    if (!against || x.amount === null || against.v === null) return { ...x, extractedCount: 0, extractedAmount: 0, result: "unavailable" as Result };
+    const ok = same(Math.abs(x.amount), Math.abs(against.v)) && (x.count === null || against.n === null || x.count === against.n);
+    return { ...x, extractedCount: against.n ?? 0, extractedAmount: Math.abs(against.v), result: (ok ? "pass" : "fail") as Result };
   });
-  const sectionResult: Result = !sections.length ? "unavailable" : sections.every((x) => x.result === "pass") ? "pass" : "fail";
+  const checked = sections.filter((x) => x.result !== "unavailable");
+  const sectionResult: Result = !checked.length ? "unavailable" : checked.every((x) => x.result === "pass") ? "pass" : "fail";
 
   const eod = s.opening_balance === null ? {} : endOfDay(s.opening_balance, txs);
   const stated = checks?.daily_balances ?? {};
@@ -57,7 +68,9 @@ export function reconcile(s: Statement, txs: Transaction[], checks?: StatementCh
   if (!Object.keys(stated).length) {
     const by: Record<string, Transaction[]> = {};
     for (const t of txs) (by[t.date] ??= []).push(t);
-    for (const [d, list] of Object.entries(by)) { const last = list[list.length - 1]; if (last.running_balance !== null) fromRows[d] = last.running_balance; }
+    // statements list rows oldest-first or newest-first; a day ends on its last row in the first case and its first row in the second
+    const newestFirst = txs.length > 1 && txs[0].date > txs[txs.length - 1].date;
+    for (const [d, list] of Object.entries(by)) { const end = newestFirst ? list[0] : list[list.length - 1]; if (end.running_balance !== null) fromRows[d] = end.running_balance; }
   }
   const reference = Object.keys(stated).length ? stated : fromRows;
   const days = Object.keys(reference).sort().map((date) => ({ date, statement: reference[date], calculated: eod[date] as number | undefined, ok: eod[date] !== undefined && same(eod[date], reference[date]) }));
@@ -78,8 +91,9 @@ export function reconcile(s: Statement, txs: Transaction[], checks?: StatementCh
   const outOfPeriod = txs.filter((t) => s.period_start && (t.date < s.period_start || t.date > s.period_end));
 
   const results = [balance, count, sectionResult, daily];
-  const failed = results.includes("fail") || duplicates.length > 0 || outOfPeriod.length > 0;
-  const status: "PASS" | "FAIL" | "REVIEW" = failed ? "FAIL" : balance === "pass" ? "PASS" : "REVIEW";
+  // identical rows on one day can be genuine (the totals still balance), so they ask for a review instead of failing the statement
+  const failed = results.includes("fail") || outOfPeriod.length > 0;
+  const status: "PASS" | "FAIL" | "REVIEW" = failed ? "FAIL" : balance === "pass" && !duplicates.length ? "PASS" : "REVIEW";
   return {
     status, txCount: txs.length, creditCount: credits.length, debitCount: debits.length, totalCredits, totalDebits,
     calculatedClosing, difference, netChange, balance, count, expectedCount, sections, sectionResult, days, daily, unlisted,
