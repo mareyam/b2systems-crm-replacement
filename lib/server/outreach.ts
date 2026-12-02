@@ -26,6 +26,10 @@ export async function sendOutreach(repo: DataStore, ghl: Ghl, from: string, i: O
   try {
     const contact = await ghl.upsertContact({ email: to, name: i.lenderName, companyName: i.lenderName, tags: ["Lender"] });
     const sent = await ghl.sendEmail({ contactId: contact.id, to, subject, html: toHtml(body), from });
+    // GoHighLevel accepts the message first and may fail it a moment later (for example an expired email service), so look at the result
+    let after = await ghl.emailStatus(sent.messageId);
+    for (let k = 0; k < 3 && (!after || !after.status || after.status === "pending"); k++) { await new Promise((r) => setTimeout(r, 1200)); after = await ghl.emailStatus(sent.messageId); }
+    if (after?.status === "failed") throw new AppError(`GoHighLevel could not send the email: ${after.error || "no reason given"}. Fix it in GoHighLevel (Settings, Email Services) and try again.`, 502);
     await repo.create("Lender_Outreach", [{ ...row, status: "sent", ghl_contact_id: contact.id, ghl_conversation_id: sent.conversationId, ghl_message_id: sent.messageId, error: "" }]);
     await audit(repo, i.actor, [{ merchant_id: deal.merchant_id, entity_type: "outreach", entity_id: row.outreach_id, action: "email sent", new_value: `${i.lenderName} <${to}>` }]);
     return { status: "sent" as const, outreachId: row.outreach_id, conversationId: sent.conversationId };

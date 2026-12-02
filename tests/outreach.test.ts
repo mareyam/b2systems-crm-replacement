@@ -57,7 +57,7 @@ describe("GoHighLevel client", () => {
 
 describe("sending to a lender", () => {
   let repo: Repository; const sent: unknown[] = [];
-  const fake = (fail = false): Ghl => ({ upsertContact: async (i) => { if (fail) throw new Error("GoHighLevel said no (401): bad token"); sent.push(["contact", i.email, i.tags]); return { id: "C9" }; }, sendEmail: async (i) => { sent.push(["email", i.to, i.subject]); return { conversationId: "V9", messageId: "M9" }; } });
+  const fake = (fail = false, after: { status: string; error: string } | null = { status: "sent", error: "" }): Ghl => ({ emailStatus: async () => after, upsertContact: async (i) => { if (fail) throw new Error("GoHighLevel said no (401): bad token"); sent.push(["contact", i.email, i.tags]); return { id: "C9" }; }, sendEmail: async (i) => { sent.push(["email", i.to, i.subject]); return { conversationId: "V9", messageId: "M9" }; } });
   const input = { dealId: "D1", lenderKey: "FND-KAPITUS", lenderName: "Kapitus", group: "b2" as const, to: "deals@kapitus.com", subject: "Funding request", body: "Hello\nAll good", actor: "tester" };
   beforeEach(async () => { repo = new Repository(localSheetsClient(null, undefined), 0); await repo.setupSchema(); sent.length = 0; await repo.create("Deals", [{ deal_id: "D1", merchant_id: "M1", status: "processing", created_at: "", updated_at: "" }]); });
 
@@ -79,6 +79,12 @@ describe("sending to a lender", () => {
     await expect(sendOutreach(repo, fake(true), "me@x.com", input)).rejects.toThrow(/bad token/);
     expect(await repo.find("Lender_Outreach", { deal_id: "D1" })).toMatchObject([{ status: "failed", error: expect.stringContaining("bad token") }]);
     await sendOutreach(repo, fake(), "me@x.com", input); // a failed try does not block a retry
+  });
+  it("does not call an email sent when GoHighLevel fails it afterwards", async () => {
+    await expect(sendOutreach(repo, fake(false, { status: "failed", error: "Configured email service is expired" }), "me@x.com", input)).rejects.toThrow(/could not send.*email service is expired/);
+    expect(await repo.find("Lender_Outreach", { deal_id: "D1" })).toMatchObject([{ status: "failed", error: expect.stringContaining("expired") }]);
+    const ok = await sendOutreach(repo, fake(false, null), "me@x.com", input); // status unreadable: it was accepted, so it is recorded as sent
+    expect(ok.status).toBe("sent");
   });
 });
 

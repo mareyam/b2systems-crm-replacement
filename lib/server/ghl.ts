@@ -7,6 +7,8 @@ export const ghlConfigured = () => { const c = ghlConfig(); return !!(c.token &&
 export interface Ghl {
   upsertContact(i: { email: string; name: string; companyName: string; tags: string[] }): Promise<{ id: string }>;
   sendEmail(i: { contactId: string; to: string; subject: string; html: string; from: string }): Promise<{ conversationId: string; messageId: string }>;
+  /** What GoHighLevel did with the email after accepting it ("failed" comes with the reason). Unknown when it cannot be read. */
+  emailStatus(messageId: string): Promise<{ status: string; error: string } | null>;
 }
 
 const BASE = "https://services.leadconnectorhq.com";
@@ -31,6 +33,15 @@ export function ghlClient(doFetch: typeof fetch = fetch, cfg = ghlConfig()): Ghl
     async sendEmail(i) {
       const d = await call("/conversations/messages", { type: "Email", contactId: i.contactId, emailTo: i.to, emailFrom: cfg.senderName ? `${cfg.senderName} <${i.from}>` : i.from, subject: i.subject, html: i.html });
       return { conversationId: String(d?.conversationId ?? ""), messageId: String(d?.messageId ?? d?.emailMessageId ?? "") };
+    },
+    async emailStatus(messageId) {
+      if (!messageId) return null;
+      try {
+        const res = await doFetch(`${BASE}/conversations/messages/email/${encodeURIComponent(messageId)}`, { headers: { Authorization: `Bearer ${cfg.token}`, Version: "2021-04-15", Accept: "application/json" } });
+        if (!res.ok) return null;
+        const d = await res.json(), m = d?.emailMessage ?? d;
+        return { status: String(m?.status ?? ""), error: String(m?.error ?? "") };
+      } catch { return null; }
     },
   };
 }
