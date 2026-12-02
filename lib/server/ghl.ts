@@ -15,9 +15,9 @@ const BASE = "https://services.leadconnectorhq.com";
 /** GoHighLevel API v2: contacts and the Conversations email endpoint. `doFetch` can be replaced in tests. */
 export function ghlClient(doFetch: typeof fetch = fetch, cfg = ghlConfig()): Ghl {
   if (!cfg.token || !cfg.locationId) throw new AppError("GoHighLevel is not set up. Add GHL_API_TOKEN, GHL_LOCATION_ID and GHL_SENDER_EMAIL to the server settings.", 503);
-  const call = async (path: string, body: unknown) => {
+  const call = async (path: string, body: unknown, version = "2021-07-28") => {
     for (let attempt = 0; ; attempt++) {
-      const res = await doFetch(`${BASE}${path}`, { method: "POST", headers: { Authorization: `Bearer ${cfg.token}`, Version: "2021-07-28", "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify(body) });
+      const res = await doFetch(`${BASE}${path}`, { method: "POST", headers: { Authorization: `Bearer ${cfg.token}`, Version: version, "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify(body) });
       if (res.status === 429 && attempt < 2) { await new Promise((r) => setTimeout(r, 1500 * (attempt + 1))); continue; }
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new AppError(`GoHighLevel said no (${res.status}): ${String(data?.message ?? data?.error ?? res.statusText).slice(0, 300)}`, 502);
@@ -31,7 +31,8 @@ export function ghlClient(doFetch: typeof fetch = fetch, cfg = ghlConfig()): Ghl
       return { id };
     },
     async sendEmail(i) {
-      const d = await call("/conversations/messages", { type: "Email", contactId: i.contactId, emailTo: i.to, emailFrom: cfg.senderName ? `${cfg.senderName} <${i.from}>` : i.from, subject: i.subject, html: i.html });
+      // POST /conversations/messages needs type, contactId and status; the Conversations API uses version 2021-04-15
+      const d = await call("/conversations/messages", { type: "Email", status: "pending", contactId: i.contactId, emailTo: i.to, emailFrom: cfg.senderName ? `${cfg.senderName} <${i.from}>` : i.from, subject: i.subject, html: i.html }, "2021-04-15");
       return { conversationId: String(d?.conversationId ?? ""), messageId: String(d?.messageId ?? d?.emailMessageId ?? "") };
     },
     async emailStatus(messageId) {

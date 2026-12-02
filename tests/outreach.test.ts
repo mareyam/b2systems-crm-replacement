@@ -38,15 +38,15 @@ describe("email template", () => {
 
 describe("GoHighLevel client", () => {
   it("creates the contact and sends the email with the right fields", async () => {
-    const calls: { url: string; body: Record<string, unknown>; auth: string }[] = [];
-    const f = (async (url: string, init: RequestInit) => { calls.push({ url, body: JSON.parse(String(init.body)), auth: String((init.headers as Record<string, string>).Authorization) }); return new Response(JSON.stringify(url.endsWith("/contacts/upsert") ? { contact: { id: "C1" } } : { conversationId: "V1", messageId: "M1" }), { status: 200 }); }) as unknown as typeof fetch;
+    const calls: { url: string; body: Record<string, unknown>; auth: string; version: string }[] = [];
+    const f = (async (url: string, init: RequestInit) => { calls.push({ url, body: JSON.parse(String(init.body)), auth: String((init.headers as Record<string, string>).Authorization), version: String((init.headers as Record<string, string>).Version) }); return new Response(JSON.stringify(url.endsWith("/contacts/upsert") ? { contact: { id: "C1" } } : { conversationId: "V1", messageId: "M1" }), { status: 200 }); }) as unknown as typeof fetch;
     const g = ghlClient(f, { token: "T", locationId: "L", from: "me@x.com", senderName: "Maryam" });
     const c = await g.upsertContact({ email: "a@b.com", name: "Kapitus", companyName: "Kapitus", tags: ["Lender"] });
     const s = await g.sendEmail({ contactId: c.id, to: "a@b.com", subject: "S", html: "<div>x</div>", from: "me@x.com" });
     expect(s).toEqual({ conversationId: "V1", messageId: "M1" });
     expect(calls[0].body).toMatchObject({ locationId: "L", email: "a@b.com", tags: ["Lender"] });
-    expect(calls[1].body).toMatchObject({ type: "Email", contactId: "C1", emailTo: "a@b.com", emailFrom: "Maryam <me@x.com>", subject: "S" });
-    expect(calls[1].auth).toBe("Bearer T");
+    expect(calls[1].body).toMatchObject({ type: "Email", status: "pending", contactId: "C1", emailTo: "a@b.com", emailFrom: "Maryam <me@x.com>", subject: "S" });
+    expect(calls[1].auth).toBe("Bearer T"); expect(calls[1].version).toBe("2021-04-15"); expect(calls[0].version).toBe("2021-07-28");
   });
   it("turns a refusal into a clear error", async () => {
     const f = (async () => new Response(JSON.stringify({ message: "Invalid token" }), { status: 401 })) as unknown as typeof fetch;
