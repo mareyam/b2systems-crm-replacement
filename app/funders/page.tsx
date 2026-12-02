@@ -21,7 +21,6 @@ export default async function Funders({ searchParams }: { searchParams: Promise<
   const Sel = ({ name, label, opts, val }: { name: string; label: string; opts: string[][]; val: string }) => <label className="fsel"><select name={name} defaultValue={val} aria-label={label}><option value="">{label}</option>{opts.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>;
 
   return <div className="dash">
-    <form className="dsearch no-print" action="/funders"><input name="q" defaultValue={q} placeholder="Search funders..." className="input" /></form>
     <div className="dash-head"><h1>Funders</h1><Link className="chip pri" href="/funders">+ Add new funder</Link></div>
     <details className="legend-box" open><summary><b>Verified direct funders</b><span>B2 Systems conducts extensive due diligence on every funder in this directory.</span></summary>
       <div className="lg3"><div><i className="gold" /> <b>Most accurate matching</b><small>Gold checkmark · Fastest offers</small><p>Share a deal workspace with the funder&apos;s underwriting team and message them directly in Chat.</p></div>

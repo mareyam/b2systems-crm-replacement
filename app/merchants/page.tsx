@@ -12,6 +12,6 @@ export default async function Merchants({ searchParams }: { searchParams: Promis
     .map((m) => ({ key: m.merchant_id, name: m.legal_name, sub: [m.state].filter(Boolean).join(", ") || m.merchant_id, people: m.owner, industry: m.industry, deals: deals.filter((d) => d.merchant_id === m.merchant_id), href: `/merchants/${m.merchant_id}` }));
   return <ContactsView base="/merchants" title="Merchants" noun="Merchant" groups={groups} tab={tab} range={range} compareTitle="Merchant comparison" directoryHead={["Merchant", "People", "Industry", "Open", "Last seen"]}
     add={<details className="addbox"><summary className="btn pri">+ Add merchant</summary><div className="addpanel"><MerchantForm /></div></details>}>
-    <form className="dsearch no-print" action="/merchants"><input name="q" defaultValue={q} placeholder="Search merchants..." className="input" /><input type="hidden" name="tab" value={tab} /></form>
+
   </ContactsView>;
 }
