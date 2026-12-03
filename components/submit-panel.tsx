@@ -118,10 +118,9 @@ function FormTab({ onClose, refresh }: { onClose: () => void; refresh: () => voi
       <Field label="City" req><input {...M("city")} /></Field><Field label="State/region" req><select {...M("state")}>{stateOpts}</select></Field>
       <Field label="ZIP Code" req><input {...M("zip")} /></Field><Field label="Country" req><select {...M("country")}><option>United States</option><option>Canada</option></select></Field>
       <Field label="Home based" req><select {...M("home")}><option value="" /><option>Yes</option><option>No</option></select></Field></div>
-    <Sect>APPLICANTS</Sect>
-    <div className="fadd"><button className="sp-add sm" disabled={aps.length >= 10} onClick={() => setAps([...aps, blankAp()])}>Add applicant ({aps.length}/10)</button></div>
-    {aps.map((a, i) => <div className="ap" key={i}><div className="aph"><b>Applicant {i + 1}</b><span>{aps.length > 1 && <button aria-label="Remove applicant" onClick={() => setAps(aps.filter((_, j) => j !== i))}>🗑</button>}<button aria-label="Collapse" onClick={() => setAps(aps.map((x, j) => (j === i ? { ...x, open: !x.open } : x)))}>{a.open ? "⌃" : "⌄"}</button></span></div>
-      {a.open && <div className="fg">
+    <Sect>APPLICANT</Sect>
+    {aps.slice(0, 1).map((a, i) => <div className="ap" key={i}>
+      {<div className="fg">
         <Field label="First name" req><input {...A(i, "first_name")} /></Field><Field label="Last name" req><input {...A(i, "last_name")} /></Field>
         <Field label="Email" wide><input type="email" {...A(i, "email")} /></Field><Field label="Phone" wide><input type="tel" {...A(i, "phone")} /></Field>
         <Field label="Role"><select {...A(i, "role")}><option value="" />{ROLES.map((x) => <option key={x}>{x}</option>)}</select></Field><Field label="Date of birth" req><input type="date" {...A(i, "dob")} /></Field>

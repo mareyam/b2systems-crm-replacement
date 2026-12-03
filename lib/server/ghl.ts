@@ -15,6 +15,8 @@ export interface Ghl {
   pipeline(name: string): Promise<{ id: string; stages: Record<string, string> } | null>;
   createOpportunity(i: { pipelineId: string; stageId: string; contactId: string; name: string; value: number | null }): Promise<{ id: string }>;
   /** Changes the name and value only. The stage is never moved, so a deal that has moved on stays where it is. */
+  /** The open-or-closed opportunity of this contact in this pipeline, if one exists (so we never create a second). */
+  findOpportunity(i: { pipelineId: string; contactId: string }): Promise<{ id: string } | null>;
   updateOpportunity(id: string, i: { name: string; value: number | null }): Promise<void>;
   /** The names and ids of the contact custom fields in the account. */
   customFieldIds(): Promise<Record<string, string>>;
@@ -57,6 +59,11 @@ export function ghlClient(doFetch: typeof fetch = fetch, cfg = ghlConfig()): Ghl
       const d = await call("/opportunities/", { pipelineId: i.pipelineId, locationId: cfg.locationId, name: i.name, pipelineStageId: i.stageId, status: "open", contactId: i.contactId, ...(i.value !== null ? { monetaryValue: i.value } : {}) });
       const id = d?.opportunity?.id ?? d?.id; if (!id) throw new AppError("GoHighLevel did not return an opportunity.", 502);
       return { id };
+    },
+    async findOpportunity(i) {
+      const res = await doFetch(`${BASE}/opportunities/search?location_id=${cfg.locationId}&pipeline_id=${i.pipelineId}&contact_id=${i.contactId}&limit=5`, { headers: { Authorization: `Bearer ${cfg.token}`, Version: "2021-07-28", Accept: "application/json" } });
+      if (!res.ok) throw new AppError(`GoHighLevel said no (${res.status}) when looking for the opportunity.`, 502);
+      const o = ((await res.json())?.opportunities ?? [])[0]; return o?.id ? { id: String(o.id) } : null;
     },
     async updateOpportunity(id, i) { await call(`/opportunities/${encodeURIComponent(id)}`, { name: i.name, ...(i.value !== null ? { monetaryValue: i.value } : {}) }, "2021-07-28", "PUT"); },
     async customFieldIds() {

@@ -29,6 +29,7 @@ export async function sendOutreach(repo: DataStore, ghl: Ghl, from: string, i: O
   try {
     // the merchant is one GoHighLevel contact (the owner); a problem here must not stop the email to the lender
     const merchantContact = await syncMerchantContact(repo, ghl, deal.merchant_id).catch((e) => { console.error("merchant contact sync failed", e instanceof Error ? e.message : e); return null; });
+    // the lender is also a contact (tagged "Lender"), so the email goes out and the reply lands in its own conversation
     const contact = await ghl.upsertContact({ email: to, name: i.lenderName, companyName: i.lenderName, tags: ["Lender"] });
     const sent = await ghl.sendEmail({ contactId: contact.id, to, subject, html: toHtml(body), from });
     // GoHighLevel accepts the message first and may fail it a moment later (for example an expired email service), so look at the result
