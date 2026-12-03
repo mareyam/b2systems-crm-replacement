@@ -16,10 +16,19 @@ export interface Ghl {
   createOpportunity(i: { pipelineId: string; stageId: string; contactId: string; name: string; value: number | null }): Promise<{ id: string }>;
   /** Changes the name and value only. The stage is never moved, so a deal that has moved on stays where it is. */
   /** The open-or-closed opportunity of this contact in this pipeline, if one exists (so we never create a second). */
-  findOpportunity(i: { pipelineId: string; contactId: string }): Promise<{ id: string } | null>;
+  findOpportunity(i: { pipelineId: string; contactId: string }): Promise<{ id: string; name: string }[]>;
   updateOpportunity(id: string, i: { name: string; value: number | null }): Promise<void>;
   /** The names and ids of the contact custom fields in the account. */
   customFieldIds(): Promise<Record<string, string>>;
+  /** The emails the other side sent into one conversation (replies), oldest first. */
+  inboundEmails(conversationId: string): Promise<{ id: string; from: string; to: string; subject: string; html: string; date: string }[]>;
+  /** Makes a document from the contract template (a draft: nothing is sent). */
+  createContract(i: { templateId: string; userId: string; contactId: string; opportunityId: string }): Promise<{ documentId: string }>;
+  /** One document as GoHighLevel shows it: its status and who must sign, in which order. */
+  contract(documentId: string): Promise<{ id: string; status: string; recipients: { id: string; email: string; order: number; primary: boolean; done: boolean }[] } | null>;
+  sendContract(i: { documentId: string; userId: string }): Promise<void>;
+  /** Moves an opportunity to another stage of its pipeline. */
+  moveOpportunity(id: string, stageId: string): Promise<void>;
   emailStatus(messageId: string): Promise<{ status: string; error: string } | null>;
 }
 
@@ -64,7 +73,7 @@ export function ghlClient(doFetch: typeof fetch = fetch, cfg = ghlConfig()): Ghl
     async findOpportunity(i) {
       const res = await doFetch(`${BASE}/opportunities/search?location_id=${cfg.locationId}&pipeline_id=${i.pipelineId}&contact_id=${i.contactId}&limit=5`, { headers: { Authorization: `Bearer ${cfg.token}`, Version: "2021-07-28", Accept: "application/json" } });
       if (!res.ok) throw new AppError(`GoHighLevel said no (${res.status}) when looking for the opportunity.`, 502);
-      const o = ((await res.json())?.opportunities ?? [])[0]; return o?.id ? { id: String(o.id) } : null;
+      return ((await res.json())?.opportunities ?? []).filter((o: { id?: string }) => o.id).map((o: { id: string; name?: string }) => ({ id: String(o.id), name: String(o.name ?? "") }));
     },
     async updateOpportunity(id, i) { await call(`/opportunities/${encodeURIComponent(id)}`, { name: i.name, ...(i.value !== null ? { monetaryValue: i.value } : {}) }, "2021-07-28", "PUT"); },
     async customFieldIds() {
@@ -80,6 +89,38 @@ export function ghlClient(doFetch: typeof fetch = fetch, cfg = ghlConfig()): Ghl
       const d = await call("/conversations/messages", { type: "Email", status: "pending", contactId: i.contactId, emailTo: i.to, emailFrom: cfg.senderName ? `${cfg.senderName} <${i.from}>` : i.from, subject: i.subject, html: i.html }, "2021-04-15");
       return { conversationId: String(d?.conversationId ?? ""), messageId: String(d?.messageId ?? d?.emailMessageId ?? "") };
     },
+    async inboundEmails(conversationId) {
+      const head = { headers: { Authorization: `Bearer ${cfg.token}`, Version: "2021-04-15", Accept: "application/json" } };
+      const res = await doFetch(`${BASE}/conversations/${encodeURIComponent(conversationId)}/messages?limit=50`, head);
+      if (!res.ok) throw new AppError(`GoHighLevel said no (${res.status}) when reading the conversation.`, 502);
+      const msgs = ((await res.json())?.messages?.messages ?? []) as { direction?: string; meta?: { email?: { messageIds?: string[] } } }[];
+      const ids = [...new Set(msgs.flatMap((m) => m.meta?.email?.messageIds ?? []))], out = [];
+      for (const id of ids) {
+        const r = await doFetch(`${BASE}/conversations/messages/email/${encodeURIComponent(id)}`, head); if (!r.ok) continue;
+        const d = await r.json(), m = d?.emailMessage ?? d;
+        if (m?.direction === "inbound") out.push({ id: String(m.id ?? id), from: String(m.from ?? ""), to: [].concat(m.to ?? []).join(", "), subject: String(m.subject ?? ""), html: String(m.body ?? ""), date: String(m.dateAdded ?? "") });
+      }
+      return out.sort((a, b) => a.date.localeCompare(b.date));
+    },
+    async createContract(i) {
+      const d = await call("/proposals/templates/send", { templateId: i.templateId, userId: i.userId, locationId: cfg.locationId, contactId: i.contactId, opportunityId: i.opportunityId, sendDocument: false });
+      const id = d?.document?._id ?? d?.documentId; if (!id) throw new AppError("GoHighLevel did not return the contract document.", 502);
+      return { documentId: String(id) };
+    },
+    async contract(documentId) {
+      // there is no read-one call for our token, so the list is searched (newest first)
+      for (let skip = 0; skip < 100; skip += 20) {
+        const res = await doFetch(`${BASE}/proposals/document?locationId=${cfg.locationId}&limit=20&skip=${skip}`, { headers: { Authorization: `Bearer ${cfg.token}`, Version: "2021-07-28", Accept: "application/json" } });
+        if (!res.ok) throw new AppError(`GoHighLevel said no (${res.status}) when reading contracts.`, 502);
+        const docs = ((await res.json())?.documents ?? []) as { _id: string; status?: string; recipients?: { id: string; email?: string; signingOrder?: number; isPrimary?: boolean; hasCompleted?: boolean }[] }[];
+        const d = docs.find((x) => x._id === documentId);
+        if (d) return { id: d._id, status: String(d.status ?? ""), recipients: (d.recipients ?? []).map((r) => ({ id: r.id, email: String(r.email ?? ""), order: r.signingOrder ?? 0, primary: !!r.isPrimary, done: !!r.hasCompleted })) };
+        if (docs.length < 20) break;
+      }
+      return null;
+    },
+    async sendContract(i) { await call("/proposals/document/send", { documentId: i.documentId, userId: i.userId, locationId: cfg.locationId }); },
+    async moveOpportunity(id, stageId) { await call(`/opportunities/${encodeURIComponent(id)}`, { pipelineStageId: stageId }, "2021-07-28", "PUT"); },
     async emailStatus(messageId) {
       if (!messageId) return null;
       try {

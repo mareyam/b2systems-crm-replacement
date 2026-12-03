@@ -9,6 +9,7 @@ const ICON = {
   dash: <I d={<><rect x="3" y="3" width="7" height="7" rx="2" /><rect x="14" y="3" width="7" height="7" rx="2" /><rect x="3" y="14" width="7" height="7" rx="2" /><rect x="14" y="14" width="7" height="7" rx="2" /></>} />,
   chat: <I d={<path d="M4 5h16v11H9l-5 4V5z" />} />,
   mail: <I d={<><rect x="3" y="5" width="18" height="14" rx="3" /><path d="M3 8l9 6 9-6" /></>} />,
+  contract: <I d={<><path d="M7 3h7l4 4v14H7z" /><path d="M14 3v4h4M10 12h5M10 16h3" /></>} />,
   deals: <I d={<><rect x="4" y="4" width="16" height="16" rx="3" /><path d="M9 12l2 2 4-4" /></>} />,
   funders: <I d={<><rect x="4" y="8" width="16" height="12" rx="3" /><path d="M9 8V6a3 3 0 016 0v2M12 12v4M10.5 13h3" /></>} />,
   contacts: <I d={<><rect x="3" y="5" width="18" height="14" rx="3" /><circle cx="9" cy="11" r="2" /><path d="M6 16c.5-1.5 5.5-1.5 6 0M14 10h4M14 13h4" /></>} />,
@@ -27,6 +28,7 @@ const TOP: Item[] = [
   { label: "Dashboard", icon: ICON.dash, href: "/" },
   { label: "Deals", icon: ICON.deals, href: "/deals" }, { label: "Funders", icon: ICON.funders, href: "/funders" },
   { label: "Emails", icon: ICON.mail, href: "/emails" },
+  { label: "Contracts", icon: ICON.contract, href: "/contracts" },
 ];
 const GROUPS: { label: string; icon: ReactNode; items: Item[] }[] = [
   { label: "Criteria", icon: ICON.credits, items: [{ label: "Criteria", icon: ICON.credits, href: "/criteria" }, { label: "Dashboard", icon: ICON.dash, href: "/criteria/dashboard" }, { label: "Don't fund trucking", icon: ICON.tx, href: "/criteria/trucking" }] },

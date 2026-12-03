@@ -22,7 +22,7 @@ export const TABS = {
   Lender_Outreach: t("outreach_id", "outreach_id merchant_id deal_id lender_key lender_name list to_email subject body status ghl_contact_id ghl_conversation_id ghl_message_id sent_by sent_at error"),
   Emails: t("email_id", "email_id thread_id direction status from_name from_email to_name to_email cc bcc subject body_text body_html email_date merchant_id merchant_name lender_key lender_name deal_id deal_name submission_id provider provider_message_id provider_conversation_id in_reply_to error created_by created_at updated_at"),
   Email_Attachments: t("attachment_id", "attachment_id email_id filename mime_type size_bytes kind statement_id drive_file_id drive_link created_at"),
-  Lender_Submissions: t("submission_id", "submission_id merchant_id deal_id lender_key lender_name status created_at updated_at"),
+  Lender_Submissions: t("submission_id", "submission_id merchant_id deal_id lender_key lender_name status created_at updated_at", "ghl_merchant_contact_id ghl_funder_contact_id ghl_opportunity_id ghl_record_id funder_email submission_date email_sent_date response_date match_status requested_amount offered_amount term factor_rate buy_rate commission contract_status funding_status decline_reason contract_document_id contract_url contract_sent_at contract_viewed_at contract_signed_at contract_signed_ref"),
   Deal_Status_History: t("history_id", "history_id deal_id merchant_id old_status new_status changed_by changed_at note"),
   Jobs: t("job_id", "job_id deal_id statement_id job_type status started_at finished_at error_message attempts created_by", "merchant_id pdf_filename file_sha256"),
   Audit_Log: t("audit_id", "audit_id entity_type entity_id action old_value new_value actor timestamp", "merchant_id"),

@@ -1,6 +1,9 @@
 import Link from "next/link";
 import { repo } from "@/lib/server/context";
-import { ghlConfig } from "@/lib/server/ghl";
+import { ghlClient, ghlConfig, ghlConfigured } from "@/lib/server/ghl";
+import { syncRepliesOnce } from "@/lib/server/emails";
+import { syncContractStatusOnce } from "@/lib/server/contracts";
+import { SendContract } from "@/components/send-contract";
 import { bytes, ghlLink } from "@/lib/emails/view";
 import { ScrollEnd } from "@/components/scroll-end";
 import type { Row } from "@/types";
@@ -16,13 +19,16 @@ const dayLabel = (iso: string) => { const d = new Date(iso), t = new Date(); ret
 /** Inbox: the people and lenders we have emailed on the left, the chosen conversation on the right, day by day. */
 export default async function Emails({ searchParams }: { searchParams: Promise<{ c?: string }> }) {
   const { c = "" } = await searchParams;
+  // bring in the lenders' replies from GoHighLevel first (a problem here must not hide the emails we already have)
+  if (ghlConfigured()) await Promise.all([syncRepliesOnce(repo(), ghlClient()), syncContractStatusOnce(repo(), ghlClient())]).catch((e) => console.error("reply sync failed", e instanceof Error ? e.message : e));
   const [all, atts] = await repo().listMany(["Emails", "Email_Attachments"]);
-  const groups = new Map<string, Row[]>();
-  for (const e of all) { const k = e.thread_id || e.email_id; groups.set(k, [...(groups.get(k) ?? []), e]); }
+  const groups = new Map<string, Row[]>(), seen = new Set<string>();
+  for (const e of all) { if (seen.has(e.email_id)) continue; seen.add(e.email_id); const k = e.thread_id || e.email_id; groups.set(k, [...(groups.get(k) ?? []), e]); }
   const threads = [...groups.entries()].map(([id, mail]) => ({ id, mail: mail.sort((a, b) => at(a).localeCompare(at(b))) })).sort((a, b) => at(b.mail[b.mail.length - 1]).localeCompare(at(a.mail[a.mail.length - 1])));
   const open = threads.find((t) => t.id === c) ?? threads[0];
   const days = open ? open.mail.reduce<{ day: string; mail: Row[] }[]>((acc, e) => { const day = dayLabel(at(e)), last = acc[acc.length - 1]; if (last?.day === day) last.mail.push(e); else acc.push({ day, mail: [e] }); return acc; }, []) : [];
   const head = open?.mail[open.mail.length - 1];
+  const submission = head?.submission_id ? await repo().get("Lender_Submissions", head.submission_id) : undefined;
   const original = head ? ghlLink(ghlConfig().locationId, head.provider_conversation_id) : "";
 
   return <div className="inbox">
@@ -32,7 +38,7 @@ export default async function Emails({ searchParams }: { searchParams: Promise<{
         : <div className="m" style={{ padding: 16 }}>No emails yet. Emails you send from a deal show here.</div>}</aside>
     <section className="ib-view">
       {open && head ? <>
-        <header className="ib-h"><span className="ib-av">{initials(who(head))}</span><div><b>{who(head)}</b><small>{[head.merchant_id && <Link key="m" href={`/merchants/${encodeURIComponent(head.merchant_id)}`}>{head.merchant_name}</Link>, head.deal_id && <Link key="d" href={`/deals/${encodeURIComponent(head.deal_id)}`}>{head.deal_name}</Link>].filter(Boolean).reduce<React.ReactNode[]>((a, x, i) => (i ? [...a, " · ", x] : [x]), [])}</small></div>{original && <a className="chip" href={original} target="_blank">Open in GoHighLevel</a>}</header>
+        <header className="ib-h"><span className="ib-av">{initials(who(head))}</span><div><b>{who(head)}</b><small>{[head.merchant_id && <Link key="m" href={`/merchants/${encodeURIComponent(head.merchant_id)}`}>{head.merchant_name}</Link>, head.deal_id && <Link key="d" href={`/deals/${encodeURIComponent(head.deal_id)}`}>{head.deal_name}</Link>].filter(Boolean).reduce<React.ReactNode[]>((a, x, i) => (i ? [...a, " · ", x] : [x]), [])}</small></div>{open.mail.some((e) => e.direction === "received") && head.submission_id && <SendContract submissionId={head.submission_id} status={submission?.contract_status} />}{original && <a className="chip" href={original} target="_blank">Open in GoHighLevel</a>}</header>
         <ScrollEnd id={open.id} className="ib-msgs">{days.map((d) => <div key={d.day}><div className="ib-day"><span>{d.day}</span></div>
           {d.mail.map((e) => <article key={e.email_id} className={`ib-msg ${e.direction}`}>
             <div className="ib-sub"><b>{e.subject || "(no subject)"}</b></div>
