@@ -6,6 +6,7 @@ import type { Lender } from "@/types";
 import { referenceData } from "@/lib/server/reference";
 import { fit, hasProfile, PROFILE_KEYS, type Profile } from "@/lib/funders/profile";
 import { ActiveToggle } from "@/components/active-toggle";
+import { LiveForm } from "@/components/live-form";
 
 interface B2 { funder_id: string; name: string; active: string; vetted: string; trade_name: string; legal_name: string; entity_type: string; website: string; submission_method: string; submission_email: string; phone: string; languages: string; address: string; tier: string; funding_range: string; term_range: string; country: string; states_any: string; states_none: string; restricted_industries: string; entity_types: string; entity_rule: string; credit_score: string }
 interface Item { key: string; name: string; b2?: B2; alex?: Lender; state: string; tier: string; open: boolean }
@@ -42,23 +43,20 @@ export default async function Funders({ searchParams }: { searchParams: Promise<
     <div className="dash-head"><h1>Funders</h1></div>
     {ref.error && <div className="err" style={{ marginBottom: 12 }}><b>Could not read the funders spreadsheet.</b> {ref.error}</div>}
     <div className="fl-sum"><span><b>{b2s.length}</b> B2 System Lenders</span><span><b>{lenders.length}</b> Alex&apos;s Lenders</span><span><b>{items.length}</b> in total, with {items.filter((x) => x.b2 && x.alex).length} on both lists</span></div>
-    <form className="mbar" action="/funders"><input type="hidden" name="q" value={q} />{[["list", list], ["status", status], ["method", method], ["tier", tier], ["state", state], ["country", country], ["vetted", vetted], ["industry", industry]].map(([k, v]) => v ? <input key={k} type="hidden" name={k} value={v} /> : null)}
-      <div className="mbar-h"><b>Merchant profile</b><span>Type what the merchant has. Only funders that would accept it are shown. Leave a box empty to skip it.</span></div>
-      <div className="mbar-f">{([["credit", "Credit score", "e.g. 650"], ["tib", "Years in business", "e.g. 3"], ["revenue", "Monthly revenue $", "e.g. 40000"], ["nsf", "NSFs per month", "e.g. 2"], ["positions", "Open positions", "e.g. 1"], ["adb", "Avg daily balance $", "e.g. 5000"], ["state", "State", "e.g. Texas"]] as const).map(([k, l, ph]) => <label key={k}><span>{l}</span><input className="input" name={`m_${k}`} defaultValue={prof[k]} placeholder={ph} inputMode={k === "state" ? "text" : "decimal"} /></label>)}
-        <label><span>Show</span><select className="input" name="fitq" defaultValue={fitq}><option value="">Matching</option><option value="nomatch">Not matching</option></select></label>
-        <div className="mbar-b"><button className="chip on">Find lenders</button><Link className="chip" href={qs({ ...Object.fromEntries(PROFILE_KEYS.map((k) => [`m_${k}`, ""])), fitq: "", page: "1" })}>Reset</Link></div></div>
-      {profOn && <div className="mbar-r"><b>{rows.length}</b> of {items.length} funders {fitq === "nomatch" ? "do not match" : "match"} this merchant</div>}</form>
-    <form className="filters" action="/funders"><input type="hidden" name="q" value={q} />
-      {PROFILE_KEYS.map((k) => prof[k] ? <input key={k} type="hidden" name={`m_${k}`} value={prof[k]} /> : null)}{fitq && <input type="hidden" name="fitq" value={fitq} />}
-      <Sel name="list" label="List" val={list} opts={[["b2", "B2 System Lenders"], ["alex", "Alex's Lenders"]]} />
-      <Sel name="status" label="Status" val={status} opts={[["active", "Active / accepting"], ["inactive", "Inactive / unavailable"]]} />
-      <Sel name="method" label="Submission method" val={method} opts={uniq(b2s.map((x) => x.submission_method)).map((v) => [v, v])} />
-      <Sel name="tier" label="Tier" val={tier} opts={["Tier A", "Tier B", "Tier C", "Tier D"].map((v) => [v, v])} />
-      <Sel name="state" label="State / region" val={state} opts={uniq(items.map((x) => x.state)).map((v) => [v, v])} />
-      <Sel name="country" label="Country" val={country} opts={uniq(b2s.flatMap((x) => x.country.split(/,\s*/))).map((v) => [v, v])} />
-      <Sel name="vetted" label="Vetted" val={vetted} opts={[["vetted", "Vetted"], ["unvetted", "Unvetted"]]} />
-      <input className="input fsel-in" name="industry" defaultValue={industry} placeholder="Funds industry, e.g. Trucking" />
-      <button className="chip on">Apply filters</button><Link className="chip" href={qs({ list: "", status: "", method: "", tier: "", state: "", country: "", vetted: "", industry: "", page: "1" })}>Reset filters</Link></form>
+    <LiveForm className="mbar" keep={{ q }}>
+      <div className="mbar-h"><b>Find funders</b><span>Type what the merchant has and pick filters. The list updates as you go. Leave a box empty to skip it.</span></div>
+      <div className="mbar-f">{([["credit", "Credit score", "e.g. 650"], ["tib", "Years in business", "e.g. 3"], ["revenue", "Monthly revenue $", "e.g. 40000"], ["nsf", "NSFs per month", "e.g. 2"], ["positions", "Open positions", "e.g. 1"], ["adb", "Avg daily balance $", "e.g. 5000"], ["state", "Merchant state", "e.g. Texas"]] as const).map(([k, l, ph]) => <label key={k}><span>{l}</span><input className="input" name={`m_${k}`} defaultValue={prof[k]} placeholder={ph} inputMode={k === "state" ? "text" : "decimal"} /></label>)}
+        {profOn && <label><span>Show</span><select className="input" name="fitq" defaultValue={fitq}><option value="">Matching</option><option value="nomatch">Not matching</option></select></label>}
+        <label><span>List</span><select className="input" name="list" defaultValue={list}><option value="">All lists</option><option value="b2">B2 System Lenders</option><option value="alex">Alex&apos;s Lenders</option></select></label>
+        <label><span>Status</span><select className="input" name="status" defaultValue={status}><option value="">Any status</option><option value="active">Active / accepting</option><option value="inactive">Inactive / unavailable</option></select></label>
+        <label><span>Submission method</span><select className="input" name="method" defaultValue={method}><option value="">Any</option>{uniq(b2s.map((x) => x.submission_method)).map((v) => <option key={v}>{v}</option>)}</select></label>
+        <label><span>Tier</span><select className="input" name="tier" defaultValue={tier}><option value="">Any tier</option>{["Tier A", "Tier B", "Tier C", "Tier D"].map((v) => <option key={v}>{v}</option>)}</select></label>
+        <label><span>Funder state / region</span><select className="input" name="state" defaultValue={state}><option value="">Any</option>{uniq(items.map((x) => x.state)).map((v) => <option key={v}>{v}</option>)}</select></label>
+        <label><span>Country</span><select className="input" name="country" defaultValue={country}><option value="">Any</option>{uniq(b2s.flatMap((x) => x.country.split(/,\s*/))).map((v) => <option key={v}>{v}</option>)}</select></label>
+        <label><span>Vetted</span><select className="input" name="vetted" defaultValue={vetted}><option value="">Any</option><option value="vetted">Vetted</option><option value="unvetted">Unvetted</option></select></label>
+        <label><span>Funds industry</span><input className="input" name="industry" defaultValue={industry} placeholder="e.g. Trucking" /></label>
+        <div className="mbar-b"><button type="button" className="chip" data-reset>Reset all</button></div></div>
+      <div className="mbar-r"><b>{rows.length}</b> of {items.length} funders{profOn ? (fitq === "nomatch" ? " do not match this merchant" : " match this merchant") : ""}</div></LiveForm>
     <div className="dtable"><table><thead><tr><th>Name</th><th>List</th><th>Vetted</th><th>Tier ▴</th><th>State</th><th>Country</th><th>Active</th>{profOn && <th>Fit</th>}</tr></thead><tbody>
       {shown.map((x) => <tr key={x.key}><td><Link href={qs({ f: x.key, page: String(p) })} className="mcell"><span className="av">{x.name.charAt(0)}</span><span><b>{x.name}</b><small>{x.b2 ? x.b2.submission_method : "Criteria workbook"}{x.alex && unavailableReason(x.alex.lender_name) ? ` · ${unavailableReason(x.alex.lender_name)}` : ""}</small></span></Link></td>
         <td><span className="fl-src">{x.b2 && <em className="b">B2 System</em>}{x.alex && <em className="a">Alex&apos;s</em>}</span></td>

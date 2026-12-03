@@ -4,7 +4,7 @@ const json = <T>(v: string | undefined, d: T): T => { try { return v ? (JSON.par
 const ids = (v: string) => (v ? v.split(",").filter((x) => x && !x.startsWith("…")) : []);
 const pad = <T>(r: Row, keys: string) => ({ ...Object.fromEntries(keys.split(" ").map((k) => [k, ""])), ...r }) as unknown as T;
 
-export const toMerchant = (r: Row) => pad<Merchant>(r, "email phone time_in_business_months credit_score updated_at trade_name entity_type incorporation_date website city zip country home_based tax_id_last4 monthly_revenue nsf_max positions_min positions_max daily_balance");
+export const toMerchant = (r: Row) => pad<Merchant>(r, "email phone time_in_business_months credit_score updated_at trade_name entity_type incorporation_date website city zip country home_based tax_id_last4 monthly_revenue nsf_max positions_min positions_max daily_balance ghl_contact_id");
 export const toDeal = (r: Row) => r as unknown as Deal;
 export const toAccount = (r: Row) => r as unknown as Account;
 export const toLender = (r: Row) => pad<Lender>(r, "source_note min_funding max_funding");

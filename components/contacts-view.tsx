@@ -24,7 +24,7 @@ export function ContactsView({ base, title, noun, add, groups, tab, range, compa
   const link = (extra: Record<string, string>) => `${base}?${new URLSearchParams({ tab, range, ...extra }).toString()}`;
   return <div className="dash">
     <div className="dash-head"><h1>{title}</h1><div className="dash-filters">
-      {tab === "performance" && <>{RANGES.map(([k, l]) => <Link key={k} href={link({ range: k })} className={`chip${sel[0] === k ? " on" : ""}`}>{l}</Link>)}<span className="chip date">{from ? `${day(from)} – ${day(now)}` : "All dates"}</span></>}
+      
       {add}</div></div>
     <div className="tabs2"><Link href={link({ tab: "performance" })} className={tab === "performance" ? "on" : ""}>Performance</Link><Link href={link({ tab: "directory" })} className={tab === "directory" ? "on" : ""}>Directory</Link></div>
     {children}

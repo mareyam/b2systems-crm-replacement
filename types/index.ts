@@ -7,8 +7,10 @@ export interface Merchant {
   trade_name?: string; entity_type?: string; incorporation_date?: string; website?: string; city?: string; zip?: string; country?: string; home_based?: string; tax_id_last4?: string;
   /** Typed-in lender criteria numbers. When filled they are used instead of the numbers worked out from statements. */
   monthly_revenue?: string; nsf_max?: string; positions_min?: string; positions_max?: string; daily_balance?: string;
+  ghl_contact_id?: string;
 }
-export interface Deal { deal_id: string; merchant_id: string; source_ref: string; status: string; created_at: string; updated_at: string; requested_amount?: string; use_of_funds?: string }
+export interface Deal { deal_id: string; merchant_id: string; source_ref: string; status: string; created_at: string; updated_at: string; requested_amount?: string; use_of_funds?: string; ghl_opportunity_id?: string
+}
 export interface Account { account_id: string; merchant_id: string; bank_name: string; account_last4: string; account_holder: string; created_at: string }
 export interface Statement {
   merchant_id?: string;

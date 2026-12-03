@@ -26,6 +26,7 @@ type Item = { label: string; icon: ReactNode; href?: string };
 const TOP: Item[] = [
   { label: "Dashboard", icon: ICON.dash, href: "/" },
   { label: "Deals", icon: ICON.deals, href: "/deals" }, { label: "Funders", icon: ICON.funders, href: "/funders" },
+  { label: "Emails", icon: ICON.mail, href: "/emails" },
 ];
 const GROUPS: { label: string; icon: ReactNode; items: Item[] }[] = [
   { label: "Criteria", icon: ICON.credits, items: [{ label: "Criteria", icon: ICON.credits, href: "/criteria" }, { label: "Dashboard", icon: ICON.dash, href: "/criteria/dashboard" }, { label: "Don't fund trucking", icon: ICON.tx, href: "/criteria/trucking" }] },

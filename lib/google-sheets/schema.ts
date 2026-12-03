@@ -2,9 +2,9 @@
  *  `extra` columns are appended to the right by the setup script, never inserted or reordered. */
 const t = (id: string, base: string, extra = "") => ({ id, base: base.split(" "), extra: extra ? extra.split(" ") : [] });
 export const TABS = {
-  Merchants: t("merchant_id", "merchant_id legal_name owner address industry state created_at", "email phone time_in_business_months credit_score updated_at trade_name entity_type incorporation_date website city zip country home_based tax_id_last4 monthly_revenue nsf_max positions_min positions_max daily_balance"),
+  Merchants: t("merchant_id", "merchant_id legal_name owner address industry state created_at", "email phone time_in_business_months credit_score updated_at trade_name entity_type incorporation_date website city zip country home_based tax_id_last4 monthly_revenue nsf_max positions_min positions_max daily_balance ghl_contact_id"),
   Applicants: t("applicant_id", "applicant_id merchant_id first_name last_name email phone role date_of_birth ownership_pct credit_score tax_id_last4 street_address city state zip country created_at"),
-  Deals: t("deal_id", "deal_id merchant_id source_ref status created_at updated_at", "requested_amount use_of_funds"),
+  Deals: t("deal_id", "deal_id merchant_id source_ref status created_at updated_at", "requested_amount use_of_funds ghl_opportunity_id"),
   Accounts: t("account_id", "account_id merchant_id bank_name account_last4 account_holder created_at"),
   Statements: t("statement_id", "statement_id deal_id account_id period_start period_end opening_balance closing_balance pdf_filename drive_file_id drive_link page_count tx_count status processed_at file_sha256", "merchant_id uploaded_at"),
   Transactions: t("tx_id", "tx_id statement_id deal_id account_id date description amount direction pdf_section pdf_page check_number category classification original_classification review_flag extraction_confidence source_text created_at updated_at", "merchant_id running_balance"),
@@ -20,6 +20,9 @@ export const TABS = {
   Lender_Matches: t("match_id", "match_id deal_id lender_id status requirements_met requirements_not_met missing_information match_reasons rejection_reasons evaluated_at review_status", "merchant_id"),
   Funders: t("funder_id", "funder_id name active vetted trade_name legal_name entity_type website submission_method submission_email phone languages address tier funding_range term_range country states_any states_none restricted_industries entity_rule entity_types credit_score decision_maker title published_email email_status source_page"),
   Lender_Outreach: t("outreach_id", "outreach_id merchant_id deal_id lender_key lender_name list to_email subject body status ghl_contact_id ghl_conversation_id ghl_message_id sent_by sent_at error"),
+  Emails: t("email_id", "email_id thread_id direction status from_name from_email to_name to_email cc bcc subject body_text body_html email_date merchant_id merchant_name lender_key lender_name deal_id deal_name submission_id provider provider_message_id provider_conversation_id in_reply_to error created_by created_at updated_at"),
+  Email_Attachments: t("attachment_id", "attachment_id email_id filename mime_type size_bytes kind statement_id drive_file_id drive_link created_at"),
+  Lender_Submissions: t("submission_id", "submission_id merchant_id deal_id lender_key lender_name status created_at updated_at"),
   Deal_Status_History: t("history_id", "history_id deal_id merchant_id old_status new_status changed_by changed_at note"),
   Jobs: t("job_id", "job_id deal_id statement_id job_type status started_at finished_at error_message attempts created_by", "merchant_id pdf_filename file_sha256"),
   Audit_Log: t("audit_id", "audit_id entity_type entity_id action old_value new_value actor timestamp", "merchant_id"),

@@ -1,4 +1,5 @@
 import { AppError } from "./errors";
+import { FOLDERS } from "@/lib/ghl/fields";
 
 /** Settings come from the server environment only; the token never reaches the browser. */
 export const ghlConfig = () => ({ token: process.env.GHL_API_TOKEN?.trim() ?? "", locationId: process.env.GHL_LOCATION_ID?.trim() ?? "", from: process.env.GHL_SENDER_EMAIL?.trim() ?? "", senderName: process.env.GHL_SENDER_NAME?.trim() ?? "" });
@@ -8,6 +9,15 @@ export interface Ghl {
   upsertContact(i: { email: string; name: string; companyName: string; tags: string[] }): Promise<{ id: string }>;
   sendEmail(i: { contactId: string; to: string; subject: string; html: string; from: string }): Promise<{ conversationId: string; messageId: string }>;
   /** What GoHighLevel did with the email after accepting it ("failed" comes with the reason). Unknown when it cannot be read. */
+  /** The merchant contact: updated by its saved id, or upserted (GoHighLevel matches on email or phone). Custom fields are given by GHL field id. */
+  upsertMerchantContact(i: { id: string; standard: Record<string, string>; customFields: { id: string; field_value: string }[]; tags: string[] }): Promise<{ id: string }>;
+  /** The b2system pipeline and the ids of its stages by name, or null when it is not in the account. */
+  pipeline(name: string): Promise<{ id: string; stages: Record<string, string> } | null>;
+  createOpportunity(i: { pipelineId: string; stageId: string; contactId: string; name: string; value: number | null }): Promise<{ id: string }>;
+  /** Changes the name and value only. The stage is never moved, so a deal that has moved on stays where it is. */
+  updateOpportunity(id: string, i: { name: string; value: number | null }): Promise<void>;
+  /** The names and ids of the contact custom fields in the account. */
+  customFieldIds(): Promise<Record<string, string>>;
   emailStatus(messageId: string): Promise<{ status: string; error: string } | null>;
 }
 
@@ -15,9 +25,9 @@ const BASE = "https://services.leadconnectorhq.com";
 /** GoHighLevel API v2: contacts and the Conversations email endpoint. `doFetch` can be replaced in tests. */
 export function ghlClient(doFetch: typeof fetch = fetch, cfg = ghlConfig()): Ghl {
   if (!cfg.token || !cfg.locationId) throw new AppError("GoHighLevel is not set up. Add GHL_API_TOKEN, GHL_LOCATION_ID and GHL_SENDER_EMAIL to the server settings.", 503);
-  const call = async (path: string, body: unknown, version = "2021-07-28") => {
+  const call = async (path: string, body: unknown, version = "2021-07-28", method = "POST") => {
     for (let attempt = 0; ; attempt++) {
-      const res = await doFetch(`${BASE}${path}`, { method: "POST", headers: { Authorization: `Bearer ${cfg.token}`, Version: version, "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify(body) });
+      const res = await doFetch(`${BASE}${path}`, { method, headers: { Authorization: `Bearer ${cfg.token}`, Version: version, "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify(body) });
       if (res.status === 429 && attempt < 2) { await new Promise((r) => setTimeout(r, 1500 * (attempt + 1))); continue; }
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new AppError(`GoHighLevel said no (${res.status}): ${String(data?.message ?? data?.error ?? res.statusText).slice(0, 300)}`, 502);
@@ -29,6 +39,33 @@ export function ghlClient(doFetch: typeof fetch = fetch, cfg = ghlConfig()): Ghl
       const d = await call("/contacts/upsert", { locationId: cfg.locationId, email: i.email, name: i.name, companyName: i.companyName, tags: i.tags });
       const id = d?.contact?.id; if (!id) throw new AppError("GoHighLevel did not return a contact.", 502);
       return { id };
+    },
+    async upsertMerchantContact(i) {
+      const body = { ...Object.fromEntries(Object.entries(i.standard).filter(([, v]) => v)), tags: i.tags, customFields: i.customFields };
+      if (i.id) { await call(`/contacts/${encodeURIComponent(i.id)}`, body, "2021-07-28", "PUT"); return { id: i.id }; }
+      const d = await call("/contacts/upsert", { locationId: cfg.locationId, ...body });
+      const id = d?.contact?.id; if (!id) throw new AppError("GoHighLevel did not return a contact.", 502);
+      return { id };
+    },
+    async pipeline(name) {
+      const res = await doFetch(`${BASE}/opportunities/pipelines?locationId=${cfg.locationId}`, { headers: { Authorization: `Bearer ${cfg.token}`, Version: "2021-07-28", Accept: "application/json" } });
+      if (!res.ok) throw new AppError(`GoHighLevel said no (${res.status}) when reading pipelines.`, 502);
+      const p = ((await res.json())?.pipelines ?? []).find((x: { name: string }) => x.name.trim().toLowerCase() === name.toLowerCase());
+      return p ? { id: p.id, stages: Object.fromEntries(p.stages.map((s: { name: string; id: string }) => [s.name, s.id])) } : null;
+    },
+    async createOpportunity(i) {
+      const d = await call("/opportunities/", { pipelineId: i.pipelineId, locationId: cfg.locationId, name: i.name, pipelineStageId: i.stageId, status: "open", contactId: i.contactId, ...(i.value !== null ? { monetaryValue: i.value } : {}) });
+      const id = d?.opportunity?.id ?? d?.id; if (!id) throw new AppError("GoHighLevel did not return an opportunity.", 502);
+      return { id };
+    },
+    async updateOpportunity(id, i) { await call(`/opportunities/${encodeURIComponent(id)}`, { name: i.name, ...(i.value !== null ? { monetaryValue: i.value } : {}) }, "2021-07-28", "PUT"); },
+    async customFieldIds() {
+      // only the fields inside our four folders, so a same-named field elsewhere in the account is never used
+      const res = await doFetch(`${BASE}/custom-fields/object-key/contact?locationId=${cfg.locationId}`, { headers: { Authorization: `Bearer ${cfg.token}`, Version: "2021-07-28", Accept: "application/json" } });
+      if (!res.ok) throw new AppError(`GoHighLevel said no (${res.status}) when reading custom fields.`, 502);
+      const d = await res.json() as { folders?: { id: string; name: string }[]; fields?: { id: string; name: string; parentId?: string }[] };
+      const ours = new Set((d.folders ?? []).filter((f) => FOLDERS.includes(f.name as never)).map((f) => f.id));
+      return Object.fromEntries((d.fields ?? []).filter((f) => f.parentId && ours.has(f.parentId)).map((f) => [f.name, f.id]));
     },
     async sendEmail(i) {
       // POST /conversations/messages needs type, contactId and status; the Conversations API uses version 2021-04-15

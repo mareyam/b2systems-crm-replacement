@@ -13,6 +13,19 @@ const MERCHANT: F[] = [["trade_name", "Trade name (DBA)"], ["legal_name", "Legal
 const CRITERIA: F[] = [["monthly_revenue", "Monthly gross revenue ($)"], ["tib_years", "Time in business (years)"], ["credit_score", "Credit score minimum"], ["nsf_max", "NSF maximum"], ["positions_min", "Positions (minimum)"], ["positions_max", "Positions (maximum)"], ["daily_balance", "Daily balance ($)"]];
 const APPLICANT: F[] = [["first_name", "First name"], ["last_name", "Last name"], ["email", "Email"], ["phone", "Phone"], ["role", "Role", "select", ROLES], ["date_of_birth", "Date of birth", "date"], ["ownership_pct", "Ownership %"], ["credit_score", "Credit score"], ["tax_id_last4", "Personal tax ID (last 4)"], ["street_address", "Street address"], ["city", "City"], ["state", "State/region", "select", stateOpts], ["zip", "ZIP code"], ["country", "Country"]];
 
+const GROUPS: { title: string; sub: string; keys: string[] }[] = [
+  { title: "Personal details", sub: "Identity information.", keys: ["first_name", "last_name", "date_of_birth", "role", "ownership_pct"] },
+  { title: "Personal contact", sub: "Email and phone details.", keys: ["email", "phone"] },
+  { title: "Personal tax & credit", sub: "Sensitive identity and credit information.", keys: ["credit_score", "tax_id_last4"] },
+  { title: "Home address", sub: "Current residential address.", keys: ["street_address", "city", "state", "zip", "country"] },
+];
+/** The applicant (owner) in four groups: personal details, contact, tax and credit, home address. */
+function ApplicantFields({ value, onChange }: { value: Record<string, string>; onChange: (k: string, v: string) => void }) {
+  const started = APPLICANT.some(([k]) => k !== "country" && (value[k] ?? "").trim() !== "");
+  return <>{GROUPS.map((g) => <fieldset className="me-grp" key={g.title}><legend><b>{g.title}</b><small>{g.sub}</small></legend>
+    <div className="me-g">{g.keys.map((k) => { const f = APPLICANT.find((x) => x[0] === k)!; return <Field key={k} f={f} value={value[k] ?? ""} onChange={(v) => onChange(k, v)} required={started && (k === "first_name" || k === "last_name")} />; })}</div></fieldset>)}</>;
+}
+
 function Field({ f, value, onChange, required }: { f: F; value: string; onChange: (v: string) => void; required?: boolean }) {
   const [k, label, kind = "text", opts] = f;
   return <label className={k === "address" || k === "street_address" ? "me-wide" : ""}><span>{label}{required && " *"}</span>
@@ -40,8 +53,7 @@ export function MerchantEdit({ merchant: m, applicants }: { merchant: Merchant; 
       <div className="me-s">LENDER CRITERIA <small>Used to suggest lenders. Leave empty to use the numbers worked out from the statements.</small></div>
       <div className="me-g">{CRITERIA.map((f) => <Field key={f[0]} f={f} value={mv[f[0]] ?? ""} onChange={(v) => setMv({ ...mv, [f[0]]: v })} />)}</div>
       <div className="me-s">APPLICANT</div>
-      {apps.map((a, i) => <div className="me-app" key={i}>
-        <div className="me-g">{APPLICANT.map((f) => <Field key={f[0]} f={f} value={a[f[0]] ?? ""} onChange={(v) => setApp(i, f[0], v)} required={f[0] === "first_name" || f[0] === "last_name"} />)}</div></div>)}
+      {apps.map((a, i) => <div className="me-app" key={i}><ApplicantFields value={a} onChange={(k, v) => setApp(i, k, v)} /></div>)}
       {error && <div className="err">{error}</div>}
       <div className="me-f"><button type="button" className="btn" onClick={() => setOpen(false)}>Cancel</button><button className="btn primary" disabled={busy}>{busy ? "Saving…" : "Save changes"}</button></div>
     </form></div>}
@@ -67,7 +79,7 @@ export function MerchantCreate() {
       <div className="me-s">LENDER CRITERIA <small>Stored with the merchant. Leave empty if you don&apos;t know yet.</small></div>
       <div className="me-g">{CRITERIA.map((f) => <Field key={f[0]} f={f} value={mv[f[0]] ?? ""} onChange={(v) => setMv({ ...mv, [f[0]]: v })} />)}</div>
       <div className="me-s">APPLICANT <small>The owner. Optional.</small></div>
-      <div className="me-app"><div className="me-g">{APPLICANT.map((f) => <Field key={f[0]} f={f} value={ap[f[0]] ?? ""} onChange={(v) => setAp({ ...ap, [f[0]]: v })} />)}</div></div>
+      <div className="me-app"><ApplicantFields value={ap} onChange={(k, v) => setAp({ ...ap, [k]: v })} /></div>
       {error && <div className="err">{error}</div>}
       <div className="me-f"><button type="button" className="btn" onClick={() => setOpen(false)}>Cancel</button><button className="btn primary" disabled={busy}>{busy ? "Creating…" : "Create merchant"}</button></div>
     </form></div>}

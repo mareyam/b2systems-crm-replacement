@@ -57,7 +57,7 @@ describe("GoHighLevel client", () => {
 
 describe("sending to a lender", () => {
   let repo: Repository; const sent: unknown[] = [];
-  const fake = (fail = false, after: { status: string; error: string } | null = { status: "sent", error: "" }): Ghl => ({ emailStatus: async () => after, upsertContact: async (i) => { if (fail) throw new Error("GoHighLevel said no (401): bad token"); sent.push(["contact", i.email, i.tags]); return { id: "C9" }; }, sendEmail: async (i) => { sent.push(["email", i.to, i.subject]); return { conversationId: "V9", messageId: "M9" }; } });
+  const fake = (fail = false, after: { status: string; error: string } | null = { status: "sent", error: "" }): Ghl => ({ upsertMerchantContact: async () => ({ id: "MC1" }), pipeline: async () => null, createOpportunity: async () => ({ id: "O1" }), updateOpportunity: async () => undefined, customFieldIds: async () => ({}), emailStatus: async () => after, upsertContact: async (i) => { if (fail) throw new Error("GoHighLevel said no (401): bad token"); sent.push(["contact", i.email, i.tags]); return { id: "C9" }; }, sendEmail: async (i) => { sent.push(["email", i.to, i.subject]); return { conversationId: "V9", messageId: "M9" }; } });
   const input = { dealId: "D1", lenderKey: "FND-KAPITUS", lenderName: "Kapitus", group: "b2" as const, to: "deals@kapitus.com", subject: "Funding request", body: "Hello\nAll good", actor: "tester" };
   beforeEach(async () => { repo = new Repository(localSheetsClient(null, undefined), 0); await repo.setupSchema(); sent.length = 0; await repo.create("Deals", [{ deal_id: "D1", merchant_id: "M1", status: "processing", created_at: "", updated_at: "" }]); });
 

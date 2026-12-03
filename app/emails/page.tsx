@@ -1,0 +1,46 @@
+import Link from "next/link";
+import { repo } from "@/lib/server/context";
+import { ghlConfig } from "@/lib/server/ghl";
+import { bytes, ghlLink } from "@/lib/emails/view";
+import { ScrollEnd } from "@/components/scroll-end";
+import type { Row } from "@/types";
+
+const at = (e: Row) => e.email_date ?? "";
+const sameDay = (a: Date, b: Date) => a.toDateString() === b.toDateString();
+const initials = (s: string) => s.split(/[\s@.]+/).filter(Boolean).slice(0, 2).map((w) => w[0]?.toUpperCase()).join("") || "?";
+const plain = (e: Row) => (e.body_text || (e.body_html ?? "").replace(/<[^>]+>/g, " ")).replace(/\s+\n/g, "\n").trim();
+const who = (e: Row) => (e.direction === "received" ? e.from_name || e.from_email : e.lender_name || e.to_name || e.to_email) || "Unknown";
+const listTime = (iso: string) => { if (!iso) return ""; const d = new Date(iso); return sameDay(d, new Date()) ? d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }) : d.toLocaleDateString("en-US", { month: "short", day: "numeric" }); };
+const dayLabel = (iso: string) => { const d = new Date(iso), t = new Date(); return sameDay(d, t) ? "Today" : sameDay(d, new Date(+t - 864e5)) ? "Yesterday" : d.toLocaleDateString("en-US", { month: "short", day: "numeric", ...(d.getFullYear() !== t.getFullYear() ? { year: "numeric" } : {}) }); };
+
+/** Inbox: the people and lenders we have emailed on the left, the chosen conversation on the right, day by day. */
+export default async function Emails({ searchParams }: { searchParams: Promise<{ c?: string }> }) {
+  const { c = "" } = await searchParams;
+  const [all, atts] = await repo().listMany(["Emails", "Email_Attachments"]);
+  const groups = new Map<string, Row[]>();
+  for (const e of all) { const k = e.thread_id || e.email_id; groups.set(k, [...(groups.get(k) ?? []), e]); }
+  const threads = [...groups.entries()].map(([id, mail]) => ({ id, mail: mail.sort((a, b) => at(a).localeCompare(at(b))) })).sort((a, b) => at(b.mail[b.mail.length - 1]).localeCompare(at(a.mail[a.mail.length - 1])));
+  const open = threads.find((t) => t.id === c) ?? threads[0];
+  const days = open ? open.mail.reduce<{ day: string; mail: Row[] }[]>((acc, e) => { const day = dayLabel(at(e)), last = acc[acc.length - 1]; if (last?.day === day) last.mail.push(e); else acc.push({ day, mail: [e] }); return acc; }, []) : [];
+  const head = open?.mail[open.mail.length - 1];
+  const original = head ? ghlLink(ghlConfig().locationId, head.provider_conversation_id) : "";
+
+  return <div className="inbox">
+    <aside className="ib-list"><h2>Emails</h2>
+      {threads.length ? threads.map((t) => { const last = t.mail[t.mail.length - 1], name = who(last); return <Link key={t.id} href={`/emails?c=${encodeURIComponent(t.id)}`} className={`ib-row${open?.id === t.id ? " on" : ""}`}>
+        <span className="ib-av">{initials(name)}</span><span className="ib-t"><b>{name}</b><small>{plain(last).replace(/\s+/g, " ").slice(0, 80)}</small></span><time>{listTime(at(last))}</time></Link>; })
+        : <div className="m" style={{ padding: 16 }}>No emails yet. Emails you send from a deal show here.</div>}</aside>
+    <section className="ib-view">
+      {open && head ? <>
+        <header className="ib-h"><span className="ib-av">{initials(who(head))}</span><div><b>{who(head)}</b><small>{[head.merchant_id && <Link key="m" href={`/merchants/${encodeURIComponent(head.merchant_id)}`}>{head.merchant_name}</Link>, head.deal_id && <Link key="d" href={`/deals/${encodeURIComponent(head.deal_id)}`}>{head.deal_name}</Link>].filter(Boolean).reduce<React.ReactNode[]>((a, x, i) => (i ? [...a, " · ", x] : [x]), [])}</small></div>{original && <a className="chip" href={original} target="_blank">Open in GoHighLevel</a>}</header>
+        <ScrollEnd id={open.id} className="ib-msgs">{days.map((d) => <div key={d.day}><div className="ib-day"><span>{d.day}</span></div>
+          {d.mail.map((e) => <article key={e.email_id} className={`ib-msg ${e.direction}`}>
+            <div className="ib-sub"><b>{e.subject || "(no subject)"}</b></div>
+            <div className="ib-body"><span className="ib-av sm">{initials(e.direction === "received" ? e.from_name || e.from_email : e.from_name || e.from_email)}</span>
+              <div className="ib-c"><div className="ib-top"><b>{e.direction === "received" ? e.from_name || e.from_email : e.from_name || "You"}</b><span className="m"> to {e.direction === "received" ? e.to_email : e.to_email}{e.cc ? `, cc ${e.cc}` : ""}</span><time>{new Date(at(e)).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}</time></div>
+                {e.status === "failed" ? <div className="ib-fail">⚠ Failed{e.error ? `: ${e.error}` : ""}</div> : e.status !== "sent" && e.status !== "received" && <div className="m">{e.status}</div>}
+                <div className="ib-text">{plain(e)}</div>
+                {atts.filter((a) => a.email_id === e.email_id).map((a) => <a key={a.attachment_id} className="ib-att" href={`/api/emails/attachments/${encodeURIComponent(a.attachment_id)}`} target="_blank">📎 {a.filename} <small>{bytes(a.size_bytes)}</small></a>)}</div></div></article>)}</div>)}</ScrollEnd>
+      </> : <div className="ib-empty">No conversation to show yet.</div>}
+    </section></div>;
+}
