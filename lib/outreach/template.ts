@@ -68,4 +68,11 @@ const EMAIL = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi;
 /** Email addresses found in free text (a sheet cell can hold several), without repeats. */
 export const extractEmails = (text: string): string[] => [...new Set((text.match(EMAIL) ?? []).map((e) => e.toLowerCase().replace(/[.,;]+$/, "")))];
 export const extractUrls = (text: string): string[] => [...new Set((text.match(/https?:\/\/[^\s,;)]+|(?:broker|partner|partners)\.[a-z0-9.-]+\.[a-z]{2,}[^\s,;)]*/gi) ?? []))];
+/** "150k", "$150,000" and "1.2m" all become a number; anything else is not an amount. */
+export function parseAmount(v: string): number | null {
+  const m = v.trim().replace(/[$,\s]/g, "").match(/^(\d+(\.\d+)?)([km])?$/i);
+  return m ? Number(m[1]) * (m[3]?.toLowerCase() === "k" ? 1e3 : m[3] ? 1e6 : 1) : null;
+}
+/** The amount as money text for the email, or the text as typed when it is not a plain number. */
+export const formatAmount = (v: string) => { const n = parseAmount(v); return n === null ? v.trim() : `$${n.toLocaleString("en-US", { maximumFractionDigits: 0 })}`; };
 export const validEmail = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v.trim());

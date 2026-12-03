@@ -38,6 +38,17 @@ export function googleSheetsClient(id: string): SheetsClient {
       await ensureColumns(tab, Math.max(...cells.map((c) => c.col)) + 1);
       await post(`${base}/values:batchUpdate`, { valueInputOption: "RAW", data: cells.map((c) => ({ range: `${q(tab)}!${columnLetter(c.col)}${c.row + 1}`, values: [[c.value]] })) });
     },
+    async deleteRows(tab, rows) {
+      const list = [...new Set(rows)].filter((r) => r > 0).sort((a, b) => b - a);
+      if (!list.length) return;
+      const r = await (await googleFetch(`${base}?fields=sheets.properties(sheetId,title)`)).json();
+      const p = (r.sheets ?? []).map((x: { properties: { sheetId: number; title: string } }) => x.properties).find((x: { title: string }) => x.title === tab);
+      if (!p) throw new Error(`Missing tab ${tab}`);
+      // bottom rows first so earlier indexes stay valid; neighbouring rows go in one request
+      const ranges: { start: number; end: number }[] = [];
+      for (const i of list) { const last = ranges[ranges.length - 1]; if (last && last.start === i + 1) last.start = i; else ranges.push({ start: i, end: i + 1 }); }
+      await post(`${base}:batchUpdate`, { requests: ranges.map((g) => ({ deleteDimension: { range: { sheetId: p.sheetId, dimension: "ROWS", startIndex: g.start, endIndex: g.end } } })) }, false);
+    },
     async addTab(tab, header) {
       if (!(await listTabs()).includes(tab)) await post(`${base}:batchUpdate`, { requests: [{ addSheet: { properties: { title: tab } } }] }, false);
       await this.update(tab, header.map((value, col) => ({ row: 0, col, value })));

@@ -5,6 +5,9 @@ export const merchantFields = {
   legal_name: z.string().trim().min(1).max(200), owner: text, address: text, industry: text,
   state: z.string().trim().max(2).default(""), email: z.union([z.literal(""), z.email()]).default(""), phone: text,
   time_in_business_months: digits, credit_score: digits,
+  trade_name: text, entity_type: text, website: text, city: text, zip: z.string().trim().max(12).default(""), country: text,
+  incorporation_date: z.string().trim().max(20).default(""), tax_id_last4: z.string().trim().max(4).default(""), home_based: z.string().trim().max(5).default(""),
+  monthly_revenue: z.string().trim().max(20).default(""), nsf_max: z.string().trim().max(5).default(""), positions_min: z.string().trim().max(5).default(""), positions_max: z.string().trim().max(5).default(""), daily_balance: z.string().trim().max(20).default(""),
 };
 /** Pipeline stages. The first block is what existing deals already use; edit this list to change the pipeline. */
 export const DEAL_STATUSES = [

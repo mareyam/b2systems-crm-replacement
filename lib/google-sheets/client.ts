@@ -8,4 +8,6 @@ export interface SheetsClient {
   append(tab: string, rows: Cell[][], startRow?: number): Promise<void>;
   update(tab: string, cells: CellUpdate[]): Promise<void>;
   addTab(tab: string, header: string[]): Promise<void>;
+  /** Removes whole rows (zero-based indexes, never row 0). Rows below move up. */
+  deleteRows(tab: string, rows: number[]): Promise<void>;
 }

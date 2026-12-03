@@ -10,6 +10,11 @@ import { Uploader } from "@/components/upload";
 import { fmt, fmtDate } from "@/lib/money";
 import { MergeDeal } from "@/components/merge-deal";
 import { ghlConfig, ghlConfigured } from "@/lib/server/ghl";
+import { FundingRequest } from "@/components/funding-request";
+import { MerchantEdit } from "@/components/merchant-edit";
+import { criteriaSheet } from "@/lib/server/reference";
+import { CRITERIA, lenderLimits, type CriterionKey } from "@/lib/criteria/sheet";
+import { DeleteStatement } from "@/components/delete-statement";
 import { FunderMatches } from "@/components/funder-matches";
 import { RevenueChart } from "@/components/revenue-chart";
 import { buildChartSeries } from "@/lib/underwriting/series";
@@ -59,9 +64,11 @@ export default async function Deal({ params, searchParams }: { params: Promise<{
   put("revenue", g("true_monthly_revenue")); put("tib", m.time_in_business_months ? Number(m.time_in_business_months) / 12 : null); put("credit", Number(m.credit_score) || null);
   put("nsf", u.months.length ? Math.max(0, ...nsfByMonth.values()) : null); put("posMin", u.months.length ? positionsN : null); put("posMax", u.months.length ? positionsN : null);
   put("adb", g("average_daily_balance")); put("avgTx", d.transactions.length ? d.transactions.length / monthsN : null);
+  const applicants = await repo().find("Applicants", { merchant_id: m.merchant_id }).catch(() => []);
+  const criteriaGrid = lenderLimits((await criteriaSheet()).criteria);
   const ghl = ghlConfig();
   const outreach = (await repo().find("Lender_Outreach", { deal_id: d.deal.deal_id }).catch(() => [])).filter((r) => r.status === "sent").sort((a, b) => a.sent_at.localeCompare(b.sent_at));
-  const emailSetup = { dealId: d.deal.deal_id, from: ghl.from, configured: ghlConfigured(), sent: Object.fromEntries(outreach.map((r) => [r.lender_key, { at: r.sent_at, to: r.to_email }])),
+  const emailSetup = { dealId: d.deal.deal_id, requested: d.deal.requested_amount ?? "", purpose: d.deal.use_of_funds ?? "", from: ghl.from, configured: ghlConfigured(), sent: Object.fromEntries(outreach.map((r) => [r.lender_key, { at: r.sent_at, to: r.to_email }])),
     ctx: { legalName: m.legal_name, tradeName: m.trade_name ?? "", industry: m.industry, city: m.city ?? "", state: m.state, tibYears: m.time_in_business_months ? Number(m.time_in_business_months) / 12 : null, owner: m.owner, creditScore: m.credit_score,
       months: u.months, monthlyRevenue: g("true_monthly_revenue"), avgDailyBalance: g("average_daily_balance"), nsfCount: u.months.length ? g("nsf_count") : null, negativeDays: u.months.length ? g("negative_balance_days") : null,
       positions: d.positions.filter((p) => ["confirmed", "suspected"].includes(p.verification_status)).map((p) => ({ name: p.funder_name, payment: p.payment_amount, frequency: p.frequency, monthly: p.est_monthly_repayment })), senderName: ghl.senderName } };
@@ -70,7 +77,7 @@ export default async function Deal({ params, searchParams }: { params: Promise<{
 
   return <div className="dd">
     <nav className="dd-bc"><Link href="/deals">Deals</Link> <span>›</span> {m.legal_name}</nav>
-    <div className="dd-toprow"><h1 className="dd-title">{m.legal_name}</h1><div className="dd-ctl"><StatusSelect url={url} value={d.deal.status} options={DEAL_STATUSES} extra={{ expectedUpdatedAt: d.deal.updated_at }} /><Link className="btn" href={tabLink("statements")}>Add statements</Link><Link className="btn" href={`/criteria/dashboard?${new URLSearchParams(dashParams)}`}>Send to Criteria Dashboard</Link>{d.deal.status !== "merged" && <MergeDeal dealId={d.deal.deal_id} options={mergeOptions} />}<Link className="btn" href={`${base}/report`}>Report</Link><ActionButton url={`${url}/analysis`} label="Run analysis and save" primary /></div></div>
+    <div className="dd-toprow"><h1 className="dd-title">{m.legal_name}</h1><div className="dd-ctl">{/* hidden for now: <StatusSelect url={url} value={d.deal.status} options={DEAL_STATUSES} extra={{ expectedUpdatedAt: d.deal.updated_at }} /> */}<Link className="btn" href={tabLink("statements")}>Add statements</Link>{/* hidden for now: Send to Criteria Dashboard, Merge into, Report, Run analysis and save */}</div></div>
     {d.deal.status === "merged" && <div className="dd-alert bad"><b>This deal was merged</b><span>{d.deal.source_ref}. Its statements and transactions now live in that deal; nothing was deleted.</span></div>}
     <div className="dd-grid">
       <section>
@@ -81,32 +88,30 @@ export default async function Deal({ params, searchParams }: { params: Promise<{
           const done = !lost && i < cur, now = !lost && i === cur;
           return <div key={s.key} className={`dd-step${now ? " now" : ""}${s.off ? " off" : ""}`} aria-disabled={s.off || undefined}>
             <div className="dd-sh"><span className={`dd-n${done ? " ok" : now ? " cur" : ""}`}>{done ? "✓" : i + 1}</span><div><b>{s.title}</b><span>{s.desc}</span></div>{s.off && <em className="dd-off" title="This stage is not built in this app yet">Unavailable</em>}</div>
-            {now && s.key === "processing" && <div className="dd-body">
-              {d.recon.some((r) => r.statement.status !== "extracted") && <div className="dd-alert"><i>!</i><div><b>{d.recon.filter((r) => r.statement.status !== "extracted").length} statement(s) need review</b><span>Open the deal workspace below to check flagged rows and reconciliation.</span></div><a className="btn" href="#workspace">Review</a></div>}
-              {d.recon.length ? <ul className="dd-sts">{d.recon.map(({ statement: st, result: r }) => <li key={st.statement_id}><Link href={`${base}?stmt=${encodeURIComponent(st.statement_id)}&stab=overview`}><b>{st.pdf_filename || st.statement_id}</b></Link><span>{fmtDate(st.period_start)} – {fmtDate(st.period_end)} · {r.txCount} transactions</span><Badge>{st.status || "processing"}</Badge></li>)}</ul> : <p className="dd-notes" style={{ listStyle: "none", paddingLeft: 0 }}>No statements have been read yet.</p>}</div>}
+            {(now || done) && s.key === "underwriting" && outreach.length > 0 && <div className="dd-body">{<div className="dd-sent"><b>Emails sent ({outreach.length})</b><ul>{outreach.map((r) => <li key={r.outreach_id}><span>{r.lender_name}</span><small>{r.to_email} · {new Date(r.sent_at).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" })}</small></li>)}</ul></div>}</div>}
             {now && s.key === "underwriting" && <div className="dd-body">
               <ul className="dd-notes"><li>We show the funders most likely to make an offer based on the data.</li><li>You choose which funders to submit to.</li><li>Funders may request additional information before making a decision.</li></ul>
               {eligible === 0 && <div className="dd-alert"><i>!</i><div><b>{d.matches.length ? "No eligible funders" : "No funder criteria recorded"}</b><span>{d.matches.length ? `None of the ${d.matches.length} funders in the Lenders tab is eligible on the recorded criteria. Consider closing the deal as lost.` : "Add funders to the Lenders tab to see matches."}</span></div>
                 <ActionButton url={url} method="PATCH" body={{ status: "deal lost", expectedUpdatedAt: d.deal.updated_at }} label="Close as lost" /></div>}
               <div className="dd-tools"><div><span className="dd-sel">Match ▾</span><span className="dd-sel">Status ▾</span></div>
                 <div><ActionButton url={url} method="PATCH" body={{ status: "deal lost", expectedUpdatedAt: d.deal.updated_at }} label="Close as lost" /><button className="btn" disabled title="Funder submission is not built yet">Submit funders</button></div></div>
+              
               <div className="dd-meta"><span>{d.funderMatches.filter((f) => f.status === "Eligible").length} B2 System Lenders and {d.matches.filter((m) => m.status === "Eligible").length} of Alex's Lenders are eligible.</span><a className="link" href="#funder-matches">See funders matching your criteria ›</a></div></div>}
           </div>; })}
       </section>
       <aside className="dd-side">
-        <div className="dd-card"><div className="dd-mh"><span className="av">{m.legal_name.charAt(0)}</span><div><b>{m.legal_name}</b><small>{[m.state].filter(Boolean).join(", ") || "—"}</small><small>{m.industry}</small></div></div>
+        <div className="dd-card"><MerchantEdit merchant={m} applicants={applicants} />
+          {/* hidden for now: Applicants row and Funding request card
           <div className="dd-lab">Applicants</div>
           <Link className="dd-row" href={`/merchants/${m.merchant_id}`}><span className="av sm">{(m.owner || "?").charAt(0)}</span><div><b>{m.owner || "Not recorded"}</b><small>{m.email || "Primary applicant"}</small></div><i>›</i></Link>
-          <div className="dd-lab">Deal ownership</div>
-          <div className="dd-row"><span className="av sm">—</span><div><b>Unassigned</b><small>Deal owner is not tracked yet</small></div></div>
+          <FundingRequest key={`${d.deal.requested_amount}|${d.deal.use_of_funds}`} dealId={d.deal.deal_id} amount={d.deal.requested_amount ?? ""} purpose={d.deal.use_of_funds ?? ""} />
+          */}
           <Link className="dd-row box" href={tabLink("summary")}><span className="ic">▦</span><div><b>Bank analysis</b><small><em className={allPass ? "g" : "w"} />{d.recon.length ? `${d.recon.filter((r) => r.result.status === "PASS").length} reconciled` : "No statements yet"}</small></div><i>›</i></Link>
-          <div className="dd-row box"><span className="ic">◌</span><div><b>Communications</b><small>No communication channel available</small></div></div>
-          <div className="dd-foot"><span>Created {long(d.deal.created_at)}</span><span>Processed {ago(d.deal.updated_at)}</span></div>
-          <Link className="dd-more" href={tabLink("summary")}>More details</Link></div>
+          <div className="dd-foot"><span>Created {long(d.deal.created_at)}</span><span>Processed {ago(d.deal.updated_at)}</span></div></div>
       </aside>
     </div>
 
-    <FunderMatches b2={d.funderMatches} alex={d.matches} setup={emailSetup} />
+    <FunderMatches b2={d.funderMatches} alex={d.matches} setup={emailSetup} grid={{ lenders: criteriaGrid, params: Object.fromEntries(CRITERIA.map((c) => [c.key, dashParams[c.key] === undefined ? null : Number(dashParams[c.key])])) as Record<CriterionKey, number | null> }} />
 
     {(d.issues.length > 0 || d.reviews.some((r) => r.status === "open")) && <section className="dd-ws" id="needs-review"><Issues issues={d.issues} /><Reviews reviews={d.reviews} /></section>}
 
@@ -137,7 +142,7 @@ export default async function Deal({ params, searchParams }: { params: Promise<{
           {!found && <div className="dempty">No transactions{tq || ty ? " match" : " yet"}</div>}</div>;
       })()}
       {tab === "statements" && <div className="dd-box"><Uploader dealId={d.deal.deal_id} /><h4 style={{ marginTop: 18 }}>Statement periods</h4><p>Parsed account and period records from the uploaded bank statement PDFs.</p>
-        {d.recon.map(({ statement: s, result: r }) => { const acc = d.accounts.find((x) => x.account_id === s.account_id); const inner = <><span className="ic">▦</span><div><b>{acc?.bank_name || "Bank"}</b><small>•••• {String(acc?.account_last4 ?? "").padStart(4, "0")} · {fmtDate(s.period_start)} – {fmtDate(s.period_end)}{s.drive_file_id ? " · open statement ›" : " · no PDF stored"}</small></div><span>{r.txCount} transactions</span><em className={r.status === "PASS" ? "g" : "w"} /></>; return <Link key={s.statement_id} className="dd-st link" href={`${base}?stmt=${encodeURIComponent(s.statement_id)}&stab=overview`}>{inner}</Link>; })}
+        {d.recon.map(({ statement: s, result: r }) => { const acc = d.accounts.find((x) => x.account_id === s.account_id); const inner = <><span className="ic">▦</span><div><b>{acc?.bank_name || "Bank"}</b><small>•••• {String(acc?.account_last4 ?? "").padStart(4, "0")} · {fmtDate(s.period_start)} – {fmtDate(s.period_end)}{s.drive_file_id ? " · open statement ›" : " · no PDF stored"}</small></div><span>{r.txCount} transactions</span><em className={r.status === "PASS" ? "g" : "w"} /></>; return <div key={s.statement_id} className="dd-strow"><Link className="dd-st link" href={`${base}?stmt=${encodeURIComponent(s.statement_id)}&stab=overview`}>{inner}</Link><DeleteStatement id={s.statement_id} label={`${acc?.bank_name || "statement"} ${fmtDate(s.period_start)} – ${fmtDate(s.period_end)}`} count={r.txCount} /></div>; })}
         {!d.recon.length && <div className="dempty">No statements yet</div>}</div>}
     </aside>}
   </div>;

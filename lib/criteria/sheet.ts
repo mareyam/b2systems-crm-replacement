@@ -5,12 +5,12 @@ export type Grid = unknown[][];
 const text = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
 const num = (v: unknown): number | null => { if (typeof v === "number") return Number.isFinite(v) ? v : null; const t = text(v).replace(/[$,]/g, ""); return t !== "" && Number.isFinite(Number(t)) ? Number(t) : null; };
 
-export interface CriteriaTable { lenders: { col: number; name: string; label: string; off: string }[]; rows: { label: string; cells: string[] }[] }
+export interface CriteriaTable { lenders: { col: number; name: string; label: string; off: string }[]; rows: { row: number; label: string; cells: string[] }[] }
 /** The Criteria tab as a table: one column per lender, one row per criterion, exactly as written in the sheet. */
 export function criteriaTable(grid: Grid): CriteriaTable {
   const head = grid[0] ?? [], n = Math.max(0, head.length - 1);
   const lenders = Array.from({ length: n }, (_, i) => { const raw = text(head[i + 1]); return { col: i, name: raw.replace(/\s+/g, " "), label: cleanName(raw), off: unavailableReason(raw) }; }).filter((l) => l.name);
-  const rows = grid.slice(1).map((r) => ({ label: text(r[0]), cells: Array.from({ length: n }, (_, i) => text(r[i + 1])) })).filter((r) => r.label || r.cells.some(Boolean));
+  const rows = grid.slice(1).map((r, y) => ({ row: y + 1, label: text(r[0]), cells: Array.from({ length: n }, (_, i) => text(r[i + 1])) })).filter((r) => r.label || r.cells.some(Boolean));
   return { lenders, rows };
 }
 

@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { api } from "./client";
 import { buildEmail, hasPlaceholder, validEmail, type EmailContext } from "@/lib/outreach/template";
 
-export interface EmailSetup { dealId: string; ctx: EmailContext; from: string; configured: boolean; sent: Record<string, { at: string; to: string }> }
+export interface EmailSetup { dealId: string; requested: string; purpose: string; ctx: EmailContext; from: string; configured: boolean; sent: Record<string, { at: string; to: string }> }
 export interface EmailTarget { group: "b2" | "alex"; lenderKey: string; lenderName: string; emails: string[]; portal: string }
 const store = { get: (k: string) => { try { return localStorage.getItem(k) ?? ""; } catch { return ""; } }, set: (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* ignore */ } } };
 
@@ -23,7 +23,7 @@ export function EmailButton({ setup, target }: { setup: EmailSetup; target: Emai
   const draft = useMemo(() => buildEmail(setup.ctx, target.lenderName, fill), [setup.ctx, target.lenderName, fill]);
   const subject = edited?.subject ?? draft.subject, body = edited?.body ?? draft.body;
   useEffect(() => { if (open) document.body.style.overflow = "hidden"; return () => { document.body.style.overflow = ""; }; }, [open]);
-  const show = () => { setFill({ name: store.get("em-name"), amount: "", purpose: "" }); setEdited(null); setTo(target.emails[0] ?? ""); setErr(""); setDone(false); setOpen(true); };
+  const show = () => { setFill({ name: store.get("em-name"), amount: setup.requested, purpose: setup.purpose }); setEdited(null); setTo(target.emails[0] ?? ""); setErr(""); setDone(false); setOpen(true); };
   const blocked = !setup.configured ? "GoHighLevel is not set up on this server." : !validEmail(to) ? "Type the lender's email address." : hasPlaceholder(subject) || hasPlaceholder(body) ? "Fill in your name, the amount and the use of funds at the top." : "";
   const set = (k: keyof typeof fill, v: string) => { setFill({ ...fill, [k]: v }); if (k === "name") store.set("em-name", v); };
   async function send() {

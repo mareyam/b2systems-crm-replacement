@@ -14,7 +14,7 @@ const has = (text: string, item: string) => text.toLowerCase().includes(item.tri
  * Checks a deal's merchant against one funder from the B2 funder directory. Only the criteria that funder lists are checked.
  * Requested amount and term are not recorded in this app, so funding range and term range are noted, not judged.
  */
-export function matchFunder(f: FunderRow, m: Merchant): FunderMatch {
+export function matchFunder(f: FunderRow, m: Merchant, requested: number | null = null): FunderMatch {
   const met: string[] = [], notMet: string[] = [], missing: string[] = [], notes: string[] = [];
   const state = m.state?.trim() ? stateName(m.state) : "", industry = (m.industry ?? "").trim(), entity = (m.entity_type ?? "").trim(), score = Number(String(m.credit_score ?? "").replace(/\D/g, "")) || null;
   const country = (m.country ?? "").trim() || (US_STATES.some(([, n]) => n === state) ? "United States" : "");
@@ -29,7 +29,14 @@ export function matchFunder(f: FunderRow, m: Merchant): FunderMatch {
     if (!entity) missing.push("Type of entity");
     else { const inList = list(f.entity_types).some((e) => e.toLowerCase() === entity.toLowerCase()); const ok = rule === "any" ? inList : !inList; (ok ? met : notMet).push(`Entity ${entity}${ok ? " accepted" : " not accepted"}`); }
   }
-  if (f.funding_range.trim()) notes.push(`Funding range ${f.funding_range} not checked: no requested amount is recorded.`);
+  if (f.funding_range.trim()) {
+    const nums = [...f.funding_range.matchAll(/\$?\s*([\d,.]+)\s*([km])?/gi)].map((x) => Number(x[1].replace(/,/g, "")) * (x[2]?.toLowerCase() === "k" ? 1e3 : x[2] ? 1e6 : 1)).filter(Number.isFinite);
+    if (requested === null) notes.push(`Funding range ${f.funding_range} not checked: no amount is requested on this deal yet.`);
+    else if (nums.length >= 2) {
+      const inside = requested >= nums[0] && requested <= nums[1];
+      (inside ? met : notMet).push(`Requested $${requested.toLocaleString("en-US")} ${inside ? "is inside" : "is outside"} the funding range ${f.funding_range}`);
+    } else notes.push(`Funding range ${f.funding_range} could not be read.`);
+  }
   if (f.term_range.trim()) notes.push(`Term range ${f.term_range} not checked: no requested term is recorded.`);
   const status: FunderStatus = notMet.length ? "Ineligible" : missing.length ? "Needs review" : "Eligible";
   return { funder_id: f.funder_id, name: f.name, status, active: f.active === "yes", vetted: f.vetted.toLowerCase() === "vetted", tier: f.tier, met, notMet, missing, notes, emails: extractEmails(f.published_email ?? ""), portal: f.website ?? "" };

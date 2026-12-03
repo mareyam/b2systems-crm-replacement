@@ -10,7 +10,7 @@ describe("B2 funder matching", () => {
   it("is eligible when every listed criterion is met, and notes the unchecked amount and term", () => {
     const r = matchFunder(f(), m());
     expect(r.status).toBe("Eligible");
-    expect(r.notes.join(" ")).toContain("no requested amount");
+    expect(r.notes.join(" ")).toContain("no amount is requested");
   });
   it("fails on credit score, state, restricted industry and entity type", () => {
     expect(matchFunder(f(), m({ credit_score: "550" })).status).toBe("Ineligible");

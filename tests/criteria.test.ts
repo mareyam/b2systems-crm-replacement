@@ -41,7 +41,7 @@ describe("criteria sheet", () => {
   it("keeps the table exactly as written and aligned to the right lender", () => {
     const t = criteriaTable(grid);
     expect(t.lenders.map((l) => l.col)).toEqual([0, 1, 2]);
-    expect(t.rows[0]).toEqual({ label: "CONTACT NUMBER/S", cells: ["555-1", "555-2", ""] });
+    expect(t.rows[0]).toEqual({ row: 1, label: "CONTACT NUMBER/S", cells: ["555-1", "555-2", ""] });
   });
   it("reads the dashboard's starting values, lender lists and notes", () => {
     const dash = [["PARAMETERS", "VALUES"], ["MONTHLY GROSS REVENUE ($)", 30000], ["TIME IN BUSINESS (Years)", 4], ["CREDIT SCORE MINIMUM", 600], ["NSF MAXIMUM", 5], ["POSITIONS (MINIMUM)", 2], ["POSITIONS (MAXIMUM)", 3], ["DAILY BALANCE ($)", 3000], ["AVERAGE NUMBER OF TRANSACTIONS (MONTHLY)", "AP"],

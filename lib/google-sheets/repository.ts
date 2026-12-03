@@ -122,6 +122,17 @@ export class Repository implements DataStore {
     });
   }
 
+  removeWhere(tab: TabName, where: Partial<Row>): Promise<number> {
+    const keys = Object.entries(where);
+    if (!keys.length) throw new AppError("removeWhere needs a condition", 400);
+    return this.lock(tab, async () => {
+      const [values] = await this.values([tab], true);
+      const header = (values[0] ?? []).map(String), idAt = header.indexOf(TABS[tab].id);
+      const rows = values.map((r, i) => i && String(r[idAt] ?? "") !== "" && keys.every(([k, v]) => String(r[header.indexOf(k)] ?? "") === v) ? i : 0).filter(Boolean);
+      try { if (rows.length) await this.client.deleteRows(tab, rows); } finally { this.cache.delete(tab); }
+      return rows.length;
+    });
+  }
   async upsert(tab: TabName, records: object[], preserve: string[] = []) {
     const idCol = TABS[tab].id;
     this.cache.delete(tab);

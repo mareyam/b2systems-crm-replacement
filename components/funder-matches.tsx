@@ -3,6 +3,8 @@ import type { FunderMatch } from "@/lib/funders/match";
 import { unavailableReason } from "@/lib/funders/match";
 import { Badge } from "./ui";
 import { EmailButton, type EmailSetup } from "./email-button";
+import { AlexGrid } from "./alex-grid";
+import type { CriterionKey, LenderLimits } from "@/lib/criteria/sheet";
 
 interface Row { group: "b2" | "alex"; emails: string[]; portal: string; id: string; name: string; status: "Eligible" | "Needs review" | "Ineligible" | "Unavailable"; chips: string[]; why: string; more: string[] }
 const order = { Eligible: 0, "Needs review": 1, Ineligible: 2, Unavailable: 3 } as const;
@@ -35,10 +37,10 @@ function Group({ title, sub, rows, empty, setup }: { title: string; sub: string;
 }
 
 /** The deal's funder matches in two groups: B2 System Lenders (the funder directory) and Alex's Lenders (the criteria workbook). */
-export function FunderMatches({ b2, alex, setup }: { b2: FunderMatch[]; alex: LenderMatch[]; setup: EmailSetup }) {
+export function FunderMatches({ b2, alex, setup, grid }: { b2: FunderMatch[]; alex: LenderMatch[]; setup: EmailSetup; grid?: { lenders: LenderLimits[]; params: Record<CriterionKey, number | null> } }) {
   return <section id="funder-matches" className="fm"><h2>Funders matching your criteria</h2>
     <p className="fm-s">Matched from this deal&apos;s merchant details. Anything missing is listed as needing review, never assumed.</p>
     <Group title="B2 System Lenders" sub={`${b2.length} funders from the B2 funder directory, matched on each funder's own criteria.`} rows={b2.map(fromFunder)} empty="No funders in the Funders tab yet." setup={setup} />
-    <Group title="Alex's Lenders" sub={`${alex.length} lenders from the LENDER CRITERIA workbook, matched on its criteria.`} rows={alex.map(fromLender)} empty="No lenders in the Lenders tab yet." setup={setup} />
+    {grid && grid.lenders.length ? <AlexGrid lenders={grid.lenders} params={grid.params} matches={alex} setup={setup} /> : <Group title="Alex's Lenders" sub={`${alex.length} lenders from the LENDER CRITERIA workbook, matched on its criteria.`} rows={alex.map(fromLender)} empty="No lenders in the Lenders tab yet." setup={setup} />}
   </section>;
 }

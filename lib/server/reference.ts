@@ -50,3 +50,6 @@ export async function criteriaSheet(): Promise<CriteriaSheet> {
     return value;
   } catch (e) { return { criteria: [], dashboard: [], trucking: [], error: e instanceof Error ? e.message : String(e) }; }
 }
+
+/** Forget cached sheet reads so the next page load shows what was just written. */
+export function clearReferenceCache() { delete (globalThis as unknown as { __crit?: unknown }).__crit; delete (globalThis as unknown as { __ref?: unknown }).__ref; }

@@ -27,6 +27,7 @@ export function localSheetsClient(file: string | null, initial: Book = {}): Shee
     async read(tabs) { const b = await load(); return Object.fromEntries(tabs.map((t) => [t, structuredClone(b[t] ?? [])])); },
     append: (tab, rows, _startRow) => mutate((b) => { if (!b[tab]) throw new Error(`Missing tab ${tab}`); b[tab].push(...structuredClone(rows)); }),
     update: (tab, cells) => mutate((b) => { for (const c of cells) { const r = (b[tab][c.row] ??= []); while (r.length < c.col) r.push(""); r[c.col] = c.value; } }),
+    deleteRows: (tab, rows) => mutate((b) => { const gone = new Set(rows); b[tab] = (b[tab] ?? []).filter((_, i) => i === 0 || !gone.has(i)); }),
     addTab: (tab, header) => mutate((b) => { b[tab] ??= []; b[tab][0] = [...header]; }),
   };
 }

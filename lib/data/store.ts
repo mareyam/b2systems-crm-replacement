@@ -10,6 +10,8 @@ export interface DataStore {
   /** Inserts only records whose ID does not exist yet. */
   create(table: TabName, records: object[]): Promise<number>;
   update(table: TabName, changes: { id: string; set: object; expect?: Partial<Row> }[]): Promise<void>;
+  /** Deletes every record whose columns equal `where`. Returns how many were removed. */
+  removeWhere(table: TabName, where: Partial<Row>): Promise<number>;
   upsert(table: TabName, records: object[], preserve?: string[]): Promise<void>;
   schemaStatus(): Promise<{ tab: TabName; exists: boolean; rows: number; missing: string[]; header: string[] }[]>;
   setupSchema(): Promise<string[]>;
