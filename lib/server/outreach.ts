@@ -5,11 +5,36 @@ import { hasPlaceholder, toHtml, validEmail } from "@/lib/outreach/template";
 import { audit } from "./audit";
 import { recordOutreachEmail } from "./emails";
 import { syncMerchantContact } from "./ghl-contact";
+import { FIELDS, lenderFor } from "@/lib/ghl/fields";
+import { referenceData } from "./reference";
 import { upsertDealOpportunity } from "./ghl-opportunity";
 import { AppError, notFound } from "./errors";
 import type { Ghl } from "./ghl";
 
 export interface OutreachInput { dealId: string; lenderKey: string; lenderName: string; group: "b2" | "alex"; to: string; subject: string; body: string; resend?: boolean; actor: string }
+
+/** Makes or updates the lender's contact with its details: which merchant we last sent, how many, its list, its own limits, phone and website. */
+async function lenderContact(repo: DataStore, ghl: Ghl, i: OutreachInput, to: string, merchantId: string) {
+  const base = { email: to, name: i.lenderName, companyName: i.lenderName, tags: ["Lender"] };
+  try {
+    const [ref, past] = [await referenceData(repo), await repo.find("Lender_Outreach", { lender_key: i.lenderKey })];
+    const funder = ref.funders.find((f) => f.funder_id === i.lenderKey || f.name === i.lenderName) as Record<string, string> | undefined;
+    const criteria = ref.lenders.find((l) => l.lender_id === i.lenderKey || l.lender_name === i.lenderName) as unknown as Record<string, string> | undefined;
+    // every merchant and deal this lender was emailed about, oldest first, each once (a resend adds nothing)
+    const sentRows = [...past.filter((r) => r.status === "sent").sort((x, y) => (x.sent_at ?? "").localeCompare(y.sent_at ?? "")), { merchant_id: merchantId, deal_id: i.dealId }];
+    const deals = [...new Set(sentRows.map((r) => r.deal_id))], mids = [...new Set(sentRows.map((r) => r.merchant_id))];
+    const merchants = await Promise.all(mids.map(async (id) => { const m = await repo.get("Merchants", id), o = (await repo.find("Applicants", { merchant_id: id }))[0], mail = (o?.email || m?.email || "").trim(); return `${m?.legal_name ?? id}${mail ? ` <${mail}>` : ""}`; }));
+    const facts = { key: i.lenderKey, group: i.group, merchants, deals, funder, criteria };
+    const ids = await ghl.customFieldIds(), fill = (isNew: boolean) => { const l = lenderFor(facts, isNew); return { standard: l.standard, customFields: FIELDS.filter((f) => ids[f.name] && l.custom[f.key]).map((f) => ({ id: ids[f.name], field_value: l.custom[f.key] })) }; };
+    // the status starts at "Email Sent" only for a brand-new lender contact, so a lender that has moved on keeps its status
+    const first = await ghl.upsertContact({ ...base, ...fill(false) });
+    if (first.isNew) await ghl.upsertContact({ ...base, ...fill(true) });
+    return first;
+  } catch (e) {
+    console.error("lender details failed, sending with the basic contact", e instanceof Error ? e.message : e);
+    return ghl.upsertContact(base);
+  }
+}
 
 /**
  * Sends one request email to one lender through GoHighLevel, after the person pressed Send, and records it either way.
@@ -30,7 +55,7 @@ export async function sendOutreach(repo: DataStore, ghl: Ghl, from: string, i: O
     // the merchant is one GoHighLevel contact (the owner); a problem here must not stop the email to the lender
     const merchantContact = await syncMerchantContact(repo, ghl, deal.merchant_id).catch((e) => { console.error("merchant contact sync failed", e instanceof Error ? e.message : e); return null; });
     // the lender is also a contact (tagged "Lender"), so the email goes out and the reply lands in its own conversation
-    const contact = await ghl.upsertContact({ email: to, name: i.lenderName, companyName: i.lenderName, tags: ["Lender"] });
+    const contact = await lenderContact(repo, ghl, i, to, deal.merchant_id);
     const sent = await ghl.sendEmail({ contactId: contact.id, to, subject, html: toHtml(body), from });
     // GoHighLevel accepts the message first and may fail it a moment later (for example an expired email service), so look at the result
     let after = await ghl.emailStatus(sent.messageId);

@@ -6,7 +6,7 @@ export const ghlConfig = () => ({ token: process.env.GHL_API_TOKEN?.trim() ?? ""
 export const ghlConfigured = () => { const c = ghlConfig(); return !!(c.token && c.locationId && c.from); };
 
 export interface Ghl {
-  upsertContact(i: { email: string; name: string; companyName: string; tags: string[] }): Promise<{ id: string }>;
+  upsertContact(i: { email: string; name: string; companyName: string; tags: string[]; standard?: Record<string, string>; customFields?: { id: string; field_value: string }[] }): Promise<{ id: string; isNew?: boolean }>;
   sendEmail(i: { contactId: string; to: string; subject: string; html: string; from: string }): Promise<{ conversationId: string; messageId: string }>;
   /** What GoHighLevel did with the email after accepting it ("failed" comes with the reason). Unknown when it cannot be read. */
   /** The merchant contact: updated by its saved id, or upserted (GoHighLevel matches on email or phone). Custom fields are given by GHL field id. */
@@ -38,9 +38,10 @@ export function ghlClient(doFetch: typeof fetch = fetch, cfg = ghlConfig()): Ghl
   };
   return {
     async upsertContact(i) {
-      const d = await call("/contacts/upsert", { locationId: cfg.locationId, email: i.email, name: i.name, companyName: i.companyName, tags: i.tags });
+      const extra = Object.fromEntries(Object.entries(i.standard ?? {}).filter(([, v]) => v));
+      const d = await call("/contacts/upsert", { locationId: cfg.locationId, email: i.email, name: i.name, companyName: i.companyName, tags: i.tags, ...extra, ...(i.customFields?.length ? { customFields: i.customFields } : {}) });
       const id = d?.contact?.id; if (!id) throw new AppError("GoHighLevel did not return a contact.", 502);
-      return { id };
+      return { id, isNew: d?.new === true };
     },
     async upsertMerchantContact(i) {
       const body = { ...Object.fromEntries(Object.entries(i.standard).filter(([, v]) => v)), tags: i.tags, customFields: i.customFields };

@@ -6,8 +6,9 @@ import type { Merchant } from "@/types";
  * Standard GHL fields carry the owner's name, birthday, personal email and phone, and the home address.
  * Everything else is a custom field, kept in the folders below in this order.
  */
-export const FOLDERS = ["1. OWNER INFORMATION", "2. MERCHANT INFORMATION", "3. LENDER REQUIREMENTS", "4. PERSONAL TAX & CREDIT"] as const;
-export type GhlType = "TEXT" | "NUMERICAL" | "DATE" | "PHONE" | "SINGLE_OPTIONS";
+export const FOLDERS = ["1. OWNER INFORMATION", "2. MERCHANT INFORMATION", "3. LENDER REQUIREMENTS", "4. PERSONAL TAX & CREDIT", "5. LENDER INFORMATION"] as const;
+export const LENDER_STATUSES = ["Email Sent", "Contract Sent", "Contract Viewed", "Contract Signed", "Approved / Funded", "Declined"] as const;
+export type GhlType = "TEXT" | "NUMERICAL" | "DATE" | "PHONE" | "SINGLE_OPTIONS" | "LARGE_TEXT";
 export interface GhlField { key: string; name: string; type: GhlType; folder: number; options?: readonly string[] }
 
 export const FIELDS: GhlField[] = [
@@ -41,7 +42,30 @@ export const FIELDS: GhlField[] = [
 
   { key: "personal_credit", name: "Personal Credit Score", type: "NUMERICAL", folder: 3 },
   { key: "personal_tax_id", name: "Personal Tax ID (Last 4)", type: "TEXT", folder: 3 },
+
+  // 5. LENDER INFORMATION: only filled on lender contacts
+  { key: "lender_key", name: "Lender Key", type: "TEXT", folder: 4 },
+  { key: "lender_type", name: "Lender List", type: "SINGLE_OPTIONS", folder: 4, options: ["B2", "Alex"] },
+  { key: "lender_status", name: "Lender Status", type: "SINGLE_OPTIONS", folder: 4, options: LENDER_STATUSES },
+  { key: "lender_merchants", name: "Lender Merchants", type: "LARGE_TEXT", folder: 4 },
+  { key: "lender_deals", name: "Lender Deal IDs", type: "LARGE_TEXT", folder: 4 },
+  { key: "lender_merchant_count", name: "Lender Merchants Emailed (Count)", type: "NUMERICAL", folder: 4 },
+  { key: "lender_min_credit", name: "Lender Own Minimum Credit Score", type: "NUMERICAL", folder: 4 },
+  { key: "lender_min_revenue", name: "Lender Own Minimum Monthly Revenue", type: "NUMERICAL", folder: 4 },
+  { key: "lender_states", name: "Lender States Served", type: "TEXT", folder: 4 },
 ];
+
+/** What goes on a lender's GoHighLevel contact besides its name, email and the "Lender" tag. `isNew` decides whether Status starts at "Email Sent". */
+export interface LenderFacts { key: string; group: "b2" | "alex"; merchants: string[]; deals: string[]; funder?: Record<string, string>; criteria?: Record<string, string> }
+export function lenderFor(f: LenderFacts, isNew: boolean) {
+  const fu = f.funder ?? {}, cr = f.criteria ?? {};
+  const custom: Record<string, string> = {
+    lender_key: f.key, lender_type: f.group === "alex" ? "Alex" : "B2", lender_merchants: f.merchants.join(", "), lender_deals: f.deals.join(", "), lender_merchant_count: String(f.merchants.length),
+    lender_min_credit: num(cr.min_credit_score || fu.credit_score), lender_min_revenue: num(cr.min_monthly_revenue), lender_states: (fu.states_any || cr.allowed_states || "").trim(),
+    ...(isNew ? { lender_status: "Email Sent" } : {}),
+  };
+  return { standard: { phone: (fu.phone ?? "").trim(), website: (fu.website ?? "").trim() }, custom };
+}
 
 type Row = Record<string, string | undefined>;
 const num = (v: string | undefined) => { const t = (v ?? "").replace(/[$,\s]/g, ""); return t !== "" && Number.isFinite(Number(t)) ? t : ""; };
