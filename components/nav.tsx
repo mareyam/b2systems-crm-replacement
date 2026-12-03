@@ -29,7 +29,7 @@ const TOP: Item[] = [
 ];
 const GROUPS: { label: string; icon: ReactNode; items: Item[] }[] = [
   { label: "Criteria", icon: ICON.credits, items: [{ label: "Criteria", icon: ICON.credits, href: "/criteria" }, { label: "Dashboard", icon: ICON.dash, href: "/criteria/dashboard" }, { label: "Don't fund trucking", icon: ICON.tx, href: "/criteria/trucking" }] },
-  { label: "Contacts", icon: ICON.contacts, items: [{ label: "Merchants", icon: ICON.merchants, href: "/merchants" }, { label: "Applicants", icon: ICON.applicants, href: "/applicants" }] },
+  { label: "Contacts", icon: ICON.contacts, items: [{ label: "Merchants", icon: ICON.merchants, href: "/merchants" }] },
 ];
 
 function Row({ it, path, sub }: { it: Item; path: string; sub?: boolean }) {

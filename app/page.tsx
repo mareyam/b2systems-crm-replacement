@@ -4,7 +4,7 @@ import { missingConfig } from "@/lib/server/env";
 import { isClosed, isMerged, isLost, isOffer, isPending, isWon } from "@/lib/deals/pipeline";
 import type { Deal, Merchant } from "@/types";
 import { B2Chart } from "@/components/b2-chart";
-import { Banner, Filters, GettingStarted } from "@/components/dashboard-client";
+import { Filters } from "@/components/dashboard-client";
 
 const when = (iso: string) => (iso ? new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" }) : "—");
 const hello = () => { const h = new Date().getHours(); return h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening"; };
@@ -47,10 +47,8 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const mm = new Map(merchants.map((m) => [m.merchant_id, m]));
   const offers = deals.filter((d) => isOffer(d.status)), funded = deals.filter((d) => isWon(d.status)), lost = deals.filter((d) => isLost(d.status));
   const weeks = Array.from({ length: 8 }, (_, i) => { const d = new Date(now); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - d.getDay() - (7 - i) * 7 + 7); return d; });
-  const activeFunders = (f0 as unknown as { active: string }[]).filter((f) => f.active === "yes").length;
   return <div>
     <div className="b2-head"><h1>{hello()} Underwriter</h1><Filters period={period} from={from || iso(new Date(2000, 0, 1))} to={to} /></div>
-    <Banner />
     <div className="b2-upd"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg><u>Last updated {now.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}</u></div>
     <div className="b2-kpis">
       <Card label="Deals created" value={inRange.length} note="Created during selected period" color="#3b82f6" icon={Send} />
@@ -63,12 +61,6 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
       <div className="b2-card"><h3>Offer outcomes</h3><div className="sub">Deals with at least one received offer</div>
         {offers.length ? <ul className="outcomes" style={{ marginTop: 24 }}>{[["Funded", funded.length, "#22c55e"], ["Lost", lost.length, "#ec4899"], ["Still open", offers.length, "#a855f7"]].map(([l, n, c]) => <li key={String(l)}><i style={{ background: String(c) }} />{l}<b>{n}</b></li>)}</ul> : <div className="b2-empty">No deals with offers in this period</div>}</div>
     </div>
-    <GettingStarted steps={[
-      { id: "funders", title: "Select your funders", desc: "Choose funders to include in matching and deal submission.", done: activeFunders > 0, href: "/funders" },
-      { id: "deal", title: "Submit your first deal", desc: "Create your first deal and match it against funders.", done: deals.length > 0, href: "/deals" },
-      { id: "prefs", title: "Adjust preferences", desc: "Review and adjust deal settings to match your preferences.", done: false, href: "/settings" },
-      { id: "team", title: "Add team members", desc: "Invite team members to collaborate on deals.", done: false, href: "/settings" },
-    ]} />
     <h2 className="ydeals">Your deals</h2>
     <Section title="Action required" dot="#4f86c6" deals={deals.filter((d) => !isClosed(d.status) && !isPending(d.status))} merchants={mm} viewAll="View all deals requiring action" />
     <Section title="Pending deals" dot="#8b9098" deals={deals.filter((d) => isPending(d.status))} merchants={mm} viewAll="View all pending deals" />

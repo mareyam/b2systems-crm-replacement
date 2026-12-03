@@ -336,3 +336,16 @@ body{font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font
 .me-s{display:flex;justify-content:space-between;align-items:center;font-size:12px;font-weight:700;letter-spacing:.08em;border-bottom:1px solid #ffffff1f;padding-bottom:6px}.me-app{display:grid;gap:8px;border:1px solid #ffffff1a;border-radius:8px;padding:12px}.me-wide{grid-column:1/-1}.me-g select{padding:8px 10px;border-radius:6px;border:1px solid #ffffff22;background:#17191d;color:#eee;font-size:14px}
 .ag th.c b{display:block;max-width:130px;margin:auto}.ag td.c,.ag th.c{min-width:110px}.ag .cr-s{position:sticky;left:0;background:#111316;z-index:1}
 .dd-strow{display:flex;gap:8px;align-items:center}.dd-strow .dd-st{flex:1}.ds-btn{color:#ff8a8f;border-color:#ff8a8f55}
+/* merchant profile bar, funders */
+.mbar{background:#14161a;border:1px solid #26292f;border-radius:14px;padding:14px 16px;margin:0 0 14px}
+.mbar-h{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;margin-bottom:10px}.mbar-h b{font-size:14px}.mbar-h span{color:var(--mut);font-size:12px}
+.mbar-f{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px;align-items:end}.mbar-f label{display:grid;gap:4px}.mbar-f label span{font-size:11px;color:var(--mut);text-transform:uppercase;letter-spacing:.04em}
+.mbar-f .input{width:100%;min-width:0}.mbar-b{display:flex;gap:8px}.mbar-r{margin-top:10px;font-size:12.5px;color:var(--mut)}.mbar-r b{color:#7fd48a}
+.chip.on{background:#2f6fe4;border-color:#2f6fe4;color:#fff}.fsel-in{min-width:220px}
+.sw-btn{border:0;cursor:pointer;padding:0}.sw-btn:disabled{opacity:.5;cursor:wait}.sw-btn.on{background:#2f6fe4}
+/* criteria */
+.crbar{align-items:center}.crbar .input{min-width:200px}.crcount{margin-left:auto;font-size:12.5px}
+.cr tbody tr:nth-child(even) td,.cr tbody tr:nth-child(even) .cr-s{background:#13151a}.cr tbody tr:hover td{background:#1b2230}.cr tbody tr:hover .cr-s{background:#1b2230;color:#fff}
+.cr thead th{border-bottom:2px solid #2f6fe4;padding:12px 14px;vertical-align:bottom}.cr thead th em{display:inline-block;margin-top:4px;font-style:normal;font-size:10.5px;background:#3a2a14;color:#f0b35a;border-radius:99px;padding:2px 8px;text-transform:capitalize}
+.cr td{vertical-align:top;min-width:170px;max-width:260px}.cr .cr-s{box-shadow:2px 0 0 #232529}
+.cr-wrap{box-shadow:0 8px 30px #0006}

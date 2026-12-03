@@ -26,7 +26,7 @@ export function Shell({ notice, children }: { notice?: ReactNode; children: Reac
   return <div className={`shell${collapsed ? " collapsed" : ""}`}><Nav />
     <main className="main">
       <header className="topbar"><div className="tb-l"><button className="tb-btn" onClick={toggle} aria-label="Toggle sidebar"><Collapse /></button><Suspense fallback={null}><TopSearch /></Suspense></div>
-        <div className="tb-r"><span className="tb-ref" title="Referral program is not part of this app"><Gift />Refer &amp; earn $500</span><button className="tb-btn" aria-label="Notifications"><Bell /></button></div></header>
+        <div className="tb-r"><button className="tb-btn" aria-label="Notifications"><Bell /></button></div></header>
       <div className="content">{notice}{children}</div>
     </main><SubmitPanel /></div>;
 }

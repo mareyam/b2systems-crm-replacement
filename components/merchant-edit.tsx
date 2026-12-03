@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { api, useAction } from "./client";
 import { ENTITY_TYPES, INDUSTRIES, US_STATES, ROLES } from "@/lib/submit-options";
 import type { Merchant } from "@/types";
@@ -43,6 +44,32 @@ export function MerchantEdit({ merchant: m, applicants }: { merchant: Merchant; 
         <div className="me-g">{APPLICANT.map((f) => <Field key={f[0]} f={f} value={a[f[0]] ?? ""} onChange={(v) => setApp(i, f[0], v)} required={f[0] === "first_name" || f[0] === "last_name"} />)}</div></div>)}
       {error && <div className="err">{error}</div>}
       <div className="me-f"><button type="button" className="btn" onClick={() => setOpen(false)}>Cancel</button><button className="btn primary" disabled={busy}>{busy ? "Saving…" : "Save changes"}</button></div>
+    </form></div>}
+  </>;
+}
+
+/** "Add merchant": one form with the business details, the lender criteria and the owner (applicant) together. */
+export function MerchantCreate() {
+  const router = useRouter(), [open, setOpen] = useState(false), { run, busy, error } = useAction();
+  const [mv, setMv] = useState<Record<string, string>>({ country: "United States", home_based: "No" });
+  const [ap, setAp] = useState<Record<string, string>>({ country: "United States" });
+  const save = () => run(async () => {
+    const r = await api<{ merchant_id: string }>("/api/merchants", "POST", { ...mv, tib_years: undefined, time_in_business_months: mv.tib_years ? String(Math.round(Number(mv.tib_years) * 12)) : "" });
+    if (ap.first_name || ap.last_name) await api(`/api/merchants/${encodeURIComponent(r.merchant_id)}/applicants`, "PATCH", { applicants: [{ applicant_id: "", ...ap }] });
+    setOpen(false); router.push(`/merchants/${r.merchant_id}`);
+  });
+  return <>
+    <button type="button" className="btn pri" onClick={() => setOpen(true)}>+ Add merchant</button>
+    {open && <div className="me-back" onClick={() => setOpen(false)}><form className="me-pop" onClick={(e) => e.stopPropagation()} onSubmit={(e) => { e.preventDefault(); save(); }}>
+      <div className="me-h"><b>Create merchant</b><button type="button" onClick={() => setOpen(false)} aria-label="Close">✕</button></div>
+      <div className="me-s">MERCHANT</div>
+      <div className="me-g">{MERCHANT.map((f) => <Field key={f[0]} f={f} value={mv[f[0]] ?? ""} onChange={(v) => setMv({ ...mv, [f[0]]: v })} required={f[0] === "legal_name"} />)}</div>
+      <div className="me-s">LENDER CRITERIA <small>Stored with the merchant. Leave empty if you don&apos;t know yet.</small></div>
+      <div className="me-g">{CRITERIA.map((f) => <Field key={f[0]} f={f} value={mv[f[0]] ?? ""} onChange={(v) => setMv({ ...mv, [f[0]]: v })} />)}</div>
+      <div className="me-s">APPLICANT <small>The owner. Optional.</small></div>
+      <div className="me-app"><div className="me-g">{APPLICANT.map((f) => <Field key={f[0]} f={f} value={ap[f[0]] ?? ""} onChange={(v) => setAp({ ...ap, [f[0]]: v })} />)}</div></div>
+      {error && <div className="err">{error}</div>}
+      <div className="me-f"><button type="button" className="btn" onClick={() => setOpen(false)}>Cancel</button><button className="btn primary" disabled={busy}>{busy ? "Creating…" : "Create merchant"}</button></div>
     </form></div>}
   </>;
 }
