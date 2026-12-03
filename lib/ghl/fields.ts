@@ -24,6 +24,9 @@ export const FIELDS: GhlField[] = [
   { key: "business_phone", name: "Business Phone", type: "PHONE", folder: 1 },
   { key: "business_email", name: "Business Email", type: "TEXT", folder: 1 },
   { key: "website", name: "Business Website", type: "TEXT", folder: 1 },
+  // the lender we last asked for funding: the contract template reads these (set by the CRM just before a send)
+  { key: "contract_lender_name", name: "Contract Lender Name", type: "TEXT", folder: 1 },
+  { key: "contract_lender_email", name: "Contract Lender Email", type: "TEXT", folder: 1 },
   { key: "street_address", name: "Street Address", type: "TEXT", folder: 1 },
   { key: "city", name: "Business City", type: "TEXT", folder: 1 },
   { key: "state", name: "State/Region", type: "TEXT", folder: 1 },
@@ -49,6 +52,7 @@ export const FIELDS: GhlField[] = [
   { key: "lender_status", name: "Lender Status", type: "SINGLE_OPTIONS", folder: 4, options: LENDER_STATUSES },
   { key: "lender_merchants", name: "Lender Merchants", type: "LARGE_TEXT", folder: 4 },
   { key: "lender_deals", name: "Lender Deal IDs", type: "LARGE_TEXT", folder: 4 },
+  { key: "lender_merchant_links", name: "Lender Merchant Contact Links", type: "LARGE_TEXT", folder: 4 },
   { key: "lender_merchant_count", name: "Lender Merchants Emailed (Count)", type: "NUMERICAL", folder: 4 },
   { key: "lender_min_credit", name: "Lender Own Minimum Credit Score", type: "NUMERICAL", folder: 4 },
   { key: "lender_min_revenue", name: "Lender Own Minimum Monthly Revenue", type: "NUMERICAL", folder: 4 },
@@ -56,11 +60,11 @@ export const FIELDS: GhlField[] = [
 ];
 
 /** What goes on a lender's GoHighLevel contact besides its name, email and the "Lender" tag. `isNew` decides whether Status starts at "Email Sent". */
-export interface LenderFacts { key: string; group: "b2" | "alex"; merchants: string[]; deals: string[]; funder?: Record<string, string>; criteria?: Record<string, string> }
+export interface LenderFacts { key: string; group: "b2" | "alex"; merchants: string[]; deals: string[]; merchantLinks: string[]; funder?: Record<string, string>; criteria?: Record<string, string> }
 export function lenderFor(f: LenderFacts, isNew: boolean) {
   const fu = f.funder ?? {}, cr = f.criteria ?? {};
   const custom: Record<string, string> = {
-    lender_key: f.key, lender_type: f.group === "alex" ? "Alex" : "B2", lender_merchants: f.merchants.join(", "), lender_deals: f.deals.join(", "), lender_merchant_count: String(f.merchants.length),
+    lender_key: f.key, lender_type: f.group === "alex" ? "Alex" : "B2", lender_merchants: f.merchants.join(", "), lender_deals: f.deals.join(", "), lender_merchant_links: f.merchantLinks.join(", "), lender_merchant_count: String(f.merchants.length),
     lender_min_credit: num(cr.min_credit_score || fu.credit_score), lender_min_revenue: num(cr.min_monthly_revenue), lender_states: (fu.states_any || cr.allowed_states || "").trim(),
     ...(isNew ? { lender_status: "Email Sent" } : {}),
   };
