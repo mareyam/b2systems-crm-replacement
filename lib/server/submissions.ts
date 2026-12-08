@@ -13,15 +13,20 @@ export async function financials(repo: DataStore, dealId: string) {
 
 export async function board(repo: DataStore) {
   const [deals, merchants, subs, events, emails] = await repo.listMany(["Deals", "Merchants", "Lender_Submissions", "Submission_Events", "Emails"]);
+  const statements = await repo.list("Statements");
   const rows = [];
   for (const deal of deals) {
     const merchant = merchants.find((m) => m.merchant_id === deal.merchant_id);
     const money = await financials(repo, deal.deal_id);
     const own = [...new Map(subs.filter((s) => s.deal_id === deal.deal_id).map((s) => [s.submission_id, s])).values()];
-    const base = { deal_id: deal.deal_id, merchant: merchant?.legal_name || deal.deal_id, revenue: money?.revenue ?? null };
-    if (!own.length) rows.push({ ...base, submission_id: "", funder: "", date: (deal.created_at ?? "").slice(0, 10), last: "", sum: null });
+    const info = { dba: merchant?.trade_name ?? "", owner: merchant?.owner ?? "", email: merchant?.email ?? "", phone: merchant?.phone ?? "", address: [merchant?.address, merchant?.city, merchant?.state, merchant?.zip].filter(Boolean).join(", "),
+      industry: merchant?.industry ?? "", months: merchant?.time_in_business_months ?? "", credit: merchant?.credit_score ?? "", requested: deal.requested_amount ?? "", use: deal.use_of_funds ?? "", source: deal.source_ref ?? "",
+      files: [...new Map(statements.filter((s) => s.deal_id === deal.deal_id).map((s) => [s.statement_id, { name: s.pdf_filename, link: s.drive_link }])).values()] };
+    const base = { deal_id: deal.deal_id, merchant: merchant?.legal_name || deal.deal_id, revenue: money?.revenue ?? null, info };
+    if (!own.length) rows.push({ ...base, submission_id: "", funder: "", date: (deal.created_at ?? "").slice(0, 10), last: "", note: "", sum: null });
     for (const s of own) rows.push({ ...base, submission_id: s.submission_id, funder: s.lender_name, date: (s.email_sent_date || s.submission_date || s.created_at || "").slice(0, 10),
-      last: emails.filter((e) => e.submission_id === s.submission_id).map((e) => e.email_date).sort().pop() ?? "", sum: summarise(s, events) });
+      last: emails.filter((e) => e.submission_id === s.submission_id).map((e) => e.email_date).sort().pop() ?? "", sum: summarise(s, events),
+      note: unique(events).filter((e) => e.submission_id === s.submission_id && e.note && e.review_status !== "rejected" && e.review_status !== "needs review").sort((a, b) => a.event_date.localeCompare(b.event_date)).pop()?.note ?? "" });
   }
   return { rows: rows.sort((a, b) => b.date.localeCompare(a.date)), events: unique(events) };
 }

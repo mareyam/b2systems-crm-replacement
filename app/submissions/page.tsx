@@ -32,12 +32,19 @@ export default async function Submissions({ searchParams }: { searchParams: Prom
       <select name="status" defaultValue={f.status ?? ""} aria-label="Status"><option value="">All statuses</option>{STATUSES.map((x) => <option key={x}>{x}</option>)}</select>
       <button>Filter</button><Link href="/submissions">Clear</Link></form>
     {review > 0 && <p>{review} update(s) need your review. Open the deal to confirm or reject.</p>}
-    <div className="sb-scroll"><table><thead><tr>{["Date", "Merchant / Deal", "Funder", "Approved", "Declined", "Status", "Funded", "Monthly revenue"].map((h) => <th key={h}>{h}</th>)}</tr></thead>
-      <tbody>{shown.length ? shown.map((r) => <tr key={r.submission_id || r.deal_id}><td>{r.date}</td><td><Link href={`/submissions/${encodeURIComponent(r.deal_id)}`}>{r.merchant}</Link></td><td>{r.funder || "—"}</td>
-        <td>{r.sum?.approved ? [val(r.sum.values.offer_amount) || "Yes", r.sum.values.factor_rate, r.sum.values.term, [r.sum.values.payment, r.sum.values.frequency].filter(Boolean).join(" ")].filter(Boolean).join(" · ") : "—"}</td>
-        <td>{r.sum?.declined ? r.sum.values.decline_reason || "No reason given" : "—"}</td>
-        <td>{r.sum?.status ?? "Not sent"}{r.sum?.review.length ? <small> · needs review</small> : null}</td>
-        <td>{r.sum?.funded ? val(r.sum.values.funded_amount) || "Yes" : "—"}</td><td>{usd(r.revenue)}</td></tr>) : <tr><td colSpan={8} className="dim">Nothing matches.</td></tr>}</tbody></table></div>
+    {shown.length ? [...new Set(shown.map((r) => r.deal_id))].map((id) => { const list = shown.filter((r) => r.deal_id === id), d = list[0], i = d.info;
+      const facts = ([["Owner", i.owner], ["Email", i.email], ["Phone", i.phone], ["Address", i.address], ["Industry", i.industry], ["Months in business", i.months], ["Credit score", i.credit], ["Amount requested", val(i.requested)], ["Use of funds", i.use], ["Monthly revenue", d.revenue === null ? "" : usd(d.revenue)], ["Source", i.source]] as [string, string][]).filter(([, v]) => v);
+      return <article className="sb-deal" key={id}>
+        <div><h3><Link href={`/submissions/${encodeURIComponent(id)}`}>{d.merchant}</Link></h3>{i.dba && i.dba !== d.merchant && <small>DBA {i.dba}</small>}
+          <dl>{facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+          {i.files.length > 0 && <p className="sb-files">{i.files.map((x) => (x.link?.startsWith("http") ? <a key={x.name} href={x.link} target="_blank" rel="noreferrer">{x.name}</a> : <span key={x.name}>{x.name}</span>))}</p>}</div>
+        <div className="sb-scroll"><table><thead><tr>{["Sent", "Funder", "Approved", "Declined", "Status", "Funded"].map((h) => <th key={h}>{h}</th>)}</tr></thead>
+          <tbody>{list.map((r) => <tr key={r.submission_id || r.deal_id}><td>{r.date}</td><td>{r.funder || "—"}</td>
+            <td>{r.sum?.approved ? [val(r.sum.values.offer_amount) || "Yes", r.sum.values.factor_rate, r.sum.values.term, [r.sum.values.payment, r.sum.values.frequency].filter(Boolean).join(" ")].filter(Boolean).join(" · ") : "—"}</td>
+            <td>{r.sum?.declined ? r.sum.values.decline_reason || "No reason given" : "—"}</td>
+            <td>{r.sum?.status ?? "Not sent"}{r.sum?.review.length ? <small> · needs review</small> : null}{r.note && <small className="sb-note">{r.note}</small>}</td>
+            <td>{r.sum?.funded ? val(r.sum.values.funded_amount) || "Yes" : "—"}</td></tr>)}</tbody></table></div>
+      </article>; }) : <p className="dim">Nothing matches.</p>}
     {([["Lender performance", s.lenders], ["Monthly submissions and funding", s.months]] as const).map(([title, list]) => <section key={title}><h2>{title}</h2><div className="sb-scroll"><table><thead><tr>{["", "Submitted", "Approved", "Declined", "Funded amount"].map((h) => <th key={h}>{h}</th>)}</tr></thead>
       <tbody>{list.length ? list.map((x) => <tr key={x.key}><td>{x.key}</td><td>{x.sent}</td><td>{x.approved}</td><td>{x.declined}</td><td>{usd(x.funded)}</td></tr>) : <tr><td colSpan={5} className="dim">No submissions yet.</td></tr>}</tbody></table></div></section>)}
   </div>;
