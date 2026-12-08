@@ -1,11 +1,12 @@
 import Link from "next/link";
+import { after } from "next/server";
 import { repo } from "@/lib/server/context";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { ghlClient, ghlConfigured } from "@/lib/server/ghl";
 import { syncRepliesOnce } from "@/lib/server/emails";
 import { syncInboxOnce } from "@/lib/server/inbox";
 import { AI_TYPES } from "@/lib/server/email-ai";
-import { DragCard, DropColumn } from "@/components/board-drag";
+import { Board } from "@/components/board-drag";
 import { CheckContract } from "@/components/check-contract";
 import { contractState } from "@/lib/deals/contract";
 import type { Row } from "@/types";
@@ -28,9 +29,11 @@ const dot = (s: string) => (s === "Signed" ? "ok" : s === "Sent" || s === "Viewe
 /** Contracts: every funder submission on a board of three columns. */
 export default async function Contracts({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
   const { q = "" } = await searchParams;
-  // bring in new replies first; a problem here must not hide the board
-  if (ghlConfigured()) await syncRepliesOnce(repo(), ghlClient()).catch((e) => console.error("reply sync failed", e instanceof Error ? e.message : e));
-  await syncInboxOnce(repo()).catch((e) => console.error("inbox sync failed", e instanceof Error ? e.message : e));
+  // new replies are fetched after the page is sent, so the board never waits for GoHighLevel; the auto refresh then shows them
+  after(async () => {
+    if (ghlConfigured()) await syncRepliesOnce(repo(), ghlClient()).catch((e) => console.error("reply sync failed", e instanceof Error ? e.message : e));
+    await syncInboxOnce(repo()).catch((e) => console.error("inbox sync failed", e instanceof Error ? e.message : e));
+  });
   const [subs, merchants, deals, log, emails] = await repo().listMany(["Lender_Submissions", "Merchants", "Deals", "Audit_Log", "Emails"]);
   const mname = (id: string) => merchants.find((m) => m.merchant_id === id)?.legal_name ?? id;
   // steps clicked on a deal page belong to the deal, so such a deal shows as one card
@@ -60,9 +63,7 @@ export default async function Contracts({ searchParams }: { searchParams: Promis
       <p className="fm-s">We request the contract from the <b>funder</b>. When the funder replies, the card moves to <b>Funder replied</b>. The funder sends it to the <b>merchant</b>. It is done when both have signed. Cards move when an email clearly says so, or you can drag them.</p>
       <CheckContract className="cb-go" /><form action="/contracts"><input name="q" defaultValue={q} placeholder="Search merchant, funder or deal…" className="input" /></form>
     </div>
-    <div className="cb-board">{COLS.map((c, i) => { const list = items.filter((x) => x.col === c.key); return <DropColumn key={c.key} stage={c.key}>
-      <header><span className="cb-n">{i + 1}</span><div><b>{c.title}</b><small>{c.hint}</small></div><em>{list.length}</em></header>
-      <div className="cb-cards">{list.length ? list.map(({ s, funder, merchant, reply, col, merchantName, amount }) => <DragCard key={s.submission_id} id={s.submission_id} stage={col}>
+    <Board columns={COLS.map((c) => ({ ...c, cards: items.filter((x) => x.col === c.key).map(({ s, funder, merchant, reply, merchantName, amount }) => ({ id: s.submission_id, body: <>
         <div className="cb-c1"><span className="cb-av">{initials(merchantName)}</span><div><Link href={`/deals/${encodeURIComponent(s.deal_id)}`}><b>{merchantName}</b></Link><small>{s.lender_name}{amount ? ` · ${amount}` : ""}</small></div></div>
         <div className="cb-sig">
           {/* emailing the funder from the deal already counts as sent to the funder */}
@@ -72,7 +73,6 @@ export default async function Contracts({ searchParams }: { searchParams: Promis
         {reply && <p className="cb-reply"><b>{AI_TYPES[reply.ai_type as keyof typeof AI_TYPES] ?? "Reply"}:</b> {reply.ai_summary || (reply.body_text ?? "").slice(0, 100)}</p>}
         <div className="cb-f"><Link href="/emails" className="cb-l">Open conversation</Link>{!s.submission_id.startsWith("deal-") && funder !== "Not Sent" && merchant !== "Signed" && <CheckContract submissionId={s.submission_id} className="cb-l" />}</div>
         {s.board_note && <p className="cb-note">{s.board_note}</p>}
-      </DragCard>) : <div className="cb-empty">Nothing here</div>}</div>
-    </DropColumn>; })}</div>
+      </> })) }))} />
   </div>;
 }

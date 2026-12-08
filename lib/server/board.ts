@@ -45,7 +45,6 @@ export async function moveCard(repo: DataStore, sub: Row, stage: Stage, actor: s
   const m: Marks = stage === "done" ? { sent: old.sent || now, merchantSigned: old.merchantSigned || now, funderSigned: old.funderSigned || now }
     : stage === "merchant" ? { sent: old.sent || now, merchantSigned: "", funderSigned: "" } : { sent: "", merchantSigned: "", funderSigned: "" };
   await save(repo, sub, m, stage, "Moved by you", actor);
-  await syncDealSubmissions(repo, sub.deal_id);
 }
 
 /** What one email proves. Cards only go forward here. Returns null when the email moves nothing. */

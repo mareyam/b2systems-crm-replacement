@@ -1,3 +1,5 @@
+import { after } from "next/server";
+import { syncDealSubmissions } from "@/lib/server/ghl-submission";
 import { handle, actorOf } from "@/lib/server/api";
 import { repo } from "@/lib/server/context";
 import { requireSchema } from "@/lib/data/ready";
@@ -13,5 +15,6 @@ export const POST = handle(async (req) => {
   const sub = submissionId.startsWith("deal-") ? (own.length === 1 ? own[0] : undefined) : await r.get("Lender_Submissions", submissionId);
   if (!sub) throw notFound("Funder submission");
   await moveCard(r, sub, stage, actorOf(req));
+  after(() => syncDealSubmissions(r, sub.deal_id)); // GoHighLevel is updated after the answer, so the card does not wait
   return { stage };
 });

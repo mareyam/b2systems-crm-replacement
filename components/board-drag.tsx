@@ -1,33 +1,33 @@
 "use client";
-import { useState, type ReactNode } from "react";
+import { useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { api, useAction } from "./client";
 
 const NAMES = { funder: "Sent to funder", replied: "Funder replied", merchant: "Sent to merchant", done: "Fully signed" } as const;
 type Stage = keyof typeof NAMES;
 const TYPE = "text/card";
+export interface Column { key: Stage; title: string; hint: string; cards: { id: string; body: ReactNode }[] }
 
-function useMove() {
-  const { run, error, busy } = useAction(), router = useRouter();
-  const move = async (id: string, from: string, to: Stage) => {
-    if (from === to || (to === "done" && !confirm("Mark both the merchant and the funder as signed?"))) return;
-    if (await run(() => api("/api/contracts/move", "POST", { submissionId: id, stage: to }))) router.refresh();
+/** The contracts board. A moved card jumps to its new column at once, shows a loader while saving, and goes back if saving fails. */
+export function Board({ columns }: { columns: Column[] }) {
+  const { run, error } = useAction(), router = useRouter(), [, startTransition] = useTransition();
+  const [moving, setMoving] = useState<{ id: string; to: Stage } | null>(null), [over, setOver] = useState("");
+  const move = async (id: string, from: Stage, to: Stage) => {
+    if (moving || from === to || (to === "done" && !confirm("Mark both the merchant and the funder as signed?"))) return;
+    setMoving({ id, to });
+    const ok = await run(() => api("/api/contracts/move", "POST", { submissionId: id, stage: to }));
+    // the loader stays until the fresh data is on screen
+    if (ok) startTransition(() => { router.refresh(); setMoving(null); }); else setMoving(null);
   };
-  return { move, error, busy };
-}
-
-/** A column that accepts a dragged card. */
-export function DropColumn({ stage, children }: { stage: Stage; children: ReactNode }) {
-  const { move, error, busy } = useMove(), [over, setOver] = useState(false);
-  return <section className={`cb-col${over ? " over" : ""}${busy ? " busy" : ""}`} onDragOver={(e) => { if (e.dataTransfer.types.includes(TYPE)) { e.preventDefault(); setOver(true); } }} onDragLeave={() => setOver(false)}
-    onDrop={(e) => { e.preventDefault(); setOver(false); const [id, from] = e.dataTransfer.getData(TYPE).split("|"); if (id) move(id, from, stage); }}>
-    {children}{busy && <p className="cb-msg">Moving…</p>}{error && <p className="cb-msg err">{error}</p>}</section>;
-}
-
-/** A card you can drag, with a "Move to" list for phones and keyboards. */
-export function DragCard({ id, stage, children }: { id: string; stage: Stage; children: ReactNode }) {
-  const { move, error, busy } = useMove();
-  return <article className="cb-c" draggable onDragStart={(e) => e.dataTransfer.setData(TYPE, `${id}|${stage}`)}>{children}
-    <select className="cb-move" value={stage} disabled={busy} aria-label="Move to" onChange={(e) => move(id, stage, e.target.value as Stage)}>{Object.entries(NAMES).map(([k, n]) => <option key={k} value={k}>{k === stage ? n : `Move to: ${n}`}</option>)}</select>
-    {busy && <p className="cb-msg">Moving…</p>}{error && <p className="cb-msg err">{error}</p>}</article>;
+  const all = columns.flatMap((c) => c.cards.map((card) => ({ ...card, from: c.key, at: moving?.id === card.id ? moving.to : c.key })));
+  return <>{error && <p className="cb-msg err">Could not move the card: {error}</p>}
+    <div className="cb-board">{columns.map((c, i) => { const list = all.filter((x) => x.at === c.key); return <section key={c.key} className={`cb-col${over === c.key ? " over" : ""}`}
+      onDragOver={(e) => { if (e.dataTransfer.types.includes(TYPE)) { e.preventDefault(); setOver(c.key); } }} onDragLeave={() => setOver("")}
+      onDrop={(e) => { e.preventDefault(); setOver(""); const [id, from] = e.dataTransfer.getData(TYPE).split("|"); if (id) move(id, from as Stage, c.key); }}>
+      <header><span className="cb-n">{i + 1}</span><div><b>{c.title}</b><small>{c.hint}</small></div><em>{list.length}</em></header>
+      <div className="cb-cards">{list.length ? list.map((x) => { const busy = moving?.id === x.id; return <article key={x.id} className={`cb-c${busy ? " saving" : ""}`} aria-busy={busy} draggable={!moving} onDragStart={(e) => e.dataTransfer.setData(TYPE, `${x.id}|${x.from}`)}>
+        {busy ? <div className="cb-load"><i className="spin" /> Updating…</div> : null}{x.body}
+        <select className="cb-move" value={x.at} disabled={!!moving} aria-label="Move to" onChange={(e) => move(x.id, x.from, e.target.value as Stage)}>{Object.entries(NAMES).map(([k, n]) => <option key={k} value={k}>{k === x.at ? n : `Move to: ${n}`}</option>)}</select>
+      </article>; }) : <div className="cb-empty">Nothing here</div>}</div>
+    </section>; })}</div></>;
 }
