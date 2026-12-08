@@ -32,7 +32,7 @@ export default async function Contracts({ searchParams }: { searchParams: Promis
   const marked: Row[] = [...marks].map(([id, m]) => {
     const own = subs.filter((x) => x.deal_id === id);
     return { submission_id: `deal-${id}`, deal_id: id, merchant_id: deals.find((d) => d.deal_id === id)!.merchant_id, lender_name: own.length === 1 ? own[0].lender_name : "Funder not recorded",
-      contract_status: m.funder_signed !== undefined ? "Signed" : "Not Sent", contract_signed_at: m.funder_signed ?? "", merchant_contract_status: m.merchant_signed !== undefined ? "Signed" : m.sent !== undefined ? "Sent" : "Not Sent",
+      email_sent_date: own.map((x) => x.email_sent_date).filter(Boolean).sort()[0] ?? "", contract_status: m.funder_signed !== undefined ? "Signed" : "Not Sent", contract_signed_at: m.funder_signed ?? "", merchant_contract_status: m.merchant_signed !== undefined ? "Signed" : m.sent !== undefined ? "Sent" : "Not Sent",
       merchant_contract_sent_at: m.sent ?? "", merchant_contract_signed_at: m.merchant_signed ?? "", updated_at: m.funder_signed ?? m.merchant_signed ?? m.sent ?? "" };
   });
   const items = [...marked, ...subs.filter((x) => !marks.has(x.deal_id))].map((s: Row) => {
@@ -52,7 +52,8 @@ export default async function Contracts({ searchParams }: { searchParams: Promis
       <div className="cb-cards">{list.length ? list.map(({ s, funder, merchant, merchantName, amount }) => <article key={s.submission_id} className="cb-c">
         <div className="cb-c1"><span className="cb-av">{initials(merchantName)}</span><div><Link href={`/deals/${encodeURIComponent(s.deal_id)}`}><b>{merchantName}</b></Link><small>{s.lender_name}{amount ? ` · ${amount}` : ""}</small></div></div>
         <div className="cb-sig">
-          <div className={`cb-s ${dot(funder)}`}><i /><span>Funder</span><b>{label(funder)}</b><small>{day(s.contract_signed_at || s.contract_sent_at)}</small></div>
+          {/* emailing the funder from the deal already counts as sent to the funder */}
+          <div className={`cb-s ${funder === "Not Sent" && s.email_sent_date ? "wait" : dot(funder)}`}><i /><span>Funder</span><b>{funder === "Not Sent" && s.email_sent_date ? "Email sent" : label(funder)}</b><small>{day(s.contract_signed_at || s.contract_sent_at || s.email_sent_date)}</small></div>
           <div className={`cb-s ${dot(merchant)}`}><i /><span>Merchant</span><b>{merchant !== "Not Sent" ? label(merchant) : "Waiting"}</b><small>{day(s.merchant_contract_signed_at || s.merchant_contract_sent_at)}</small></div>
         </div>
         <div className="cb-f"><Link href="/emails" className="cb-l">Open conversation</Link>{!s.submission_id.startsWith("deal-") && funder !== "Not Sent" && merchant !== "Signed" && <CheckContract submissionId={s.submission_id} className="cb-l" />}</div>
