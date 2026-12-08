@@ -41,7 +41,7 @@ export async function backfillOutreach(repo: DataStore, fromEmail: string, fromN
   return added;
 }
 
-const plainText = (html: string) => html.replace(/<br\s*\/?>/gi, "\n").replace(/<\/(p|div)>/gi, "\n").replace(/<[^>]+>/g, "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&").replace(/&nbsp;/g, " ");
+export const plainText = (html: string) => html.replace(/<br\s*\/?>/gi, "\n").replace(/<\/(p|div)>/gi, "\n").replace(/<[^>]+>/g, "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&").replace(/&nbsp;/g, " ");
 /** Drops the quoted copy of our own email that a reply carries ("On ... wrote:"). */
 export const replyOnly = (text: string) => { const t = plainText(text), i = t.search(/\n\s*On .{5,80}wrote:/i); return (i > 0 ? t.slice(0, i) : t).replace(/\n{3,}/g, "\n\n").trim(); };
 

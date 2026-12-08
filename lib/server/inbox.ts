@@ -1,9 +1,9 @@
-import { simpleParser } from "mailparser";
 import type { DataStore } from "@/lib/data/store";
 import { stableId } from "@/lib/ids";
 import { toHtml } from "@/lib/outreach/template";
+import { plainText } from "./emails";
 
-/** Reads the mailbox that funders and merchants CC. Only emails that belong to one of our submissions are saved; the rest are ignored. */
+/** Reads funder and merchant emails (including ones that CC us) from GoHighLevel conversations. Only emails that belong to one of our submissions are saved; the rest are ignored. */
 export interface Mail { id: string; from: string; to: string[]; cc: string[]; subject: string; text: string; date: string; files: string[] }
 export interface Candidate { submission_id: string; merchant_id: string; deal_id: string; lender_key: string; lender_name: string; merchant_name: string; funderEmails: string[]; merchantEmails: string[] }
 
@@ -33,33 +33,45 @@ async function candidates(repo: DataStore): Promise<Candidate[]> {
 
 export async function saveMails(repo: DataStore, mails: Mail[], ownAddresses: string[]) {
   const list = await candidates(repo), own = ownAddresses.map(low);
+  const known = new Set((await repo.list("Emails")).map((e) => e.provider_message_id));
   let added = 0;
   for (const mail of mails) {
+    if (known.has(mail.id)) continue;
     if (own.includes(low(mail.from))) continue;
     const c = matchEmail(mail, list, own);
     if (!c) continue;
     const now = new Date().toISOString(), text = [mail.text.trim().slice(0, 20000), mail.files.length ? `Attached: ${mail.files.join(", ")}` : ""].filter(Boolean).join("\n\n");
     const n = await repo.create("Emails", [{ email_id: stableId("EML", "cc", mail.id), thread_id: `cc-${c.submission_id}`, direction: "received", status: "received", from_name: c.merchantEmails.map(low).includes(low(mail.from)) ? c.merchant_name : c.lender_name, from_email: mail.from, to_name: "", to_email: mail.to.join(", "), cc: mail.cc.join(", "), bcc: "", subject: mail.subject, body_text: text, body_html: toHtml(text),
       email_date: mail.date, merchant_id: c.merchant_id, merchant_name: c.merchant_name, lender_key: c.lender_key, lender_name: c.lender_name, deal_id: c.deal_id, deal_name: `${c.merchant_name} · ${c.deal_id}`, submission_id: c.submission_id,
-      provider: "inbox", provider_message_id: mail.id, provider_conversation_id: "", in_reply_to: "", error: "", created_by: "inbox", created_at: now, updated_at: now }]);
+      provider: "ghl", provider_message_id: mail.id, provider_conversation_id: "", in_reply_to: "", error: "", created_by: "ghl-conversation", created_at: now, updated_at: now }]);
     added += n;
   }
   return added;
 }
 
-export const inboxConfigured = () => Boolean(process.env.INBOX_EMAIL && process.env.INBOX_REFRESH_TOKEN && process.env.GOOGLE_OAUTH_CLIENT_ID);
+export const inboxConfigured = () => Boolean(process.env.GHL_API_TOKEN && process.env.GHL_LOCATION_ID);
 
-/** The last 30 days of the inbox through the Gmail API with read-only permission: it cannot send, change or delete anything. */
-async function readInbox(): Promise<Mail[]> {
-  const token = await fetch("https://oauth2.googleapis.com/token", { method: "POST", body: new URLSearchParams({ client_id: process.env.GOOGLE_OAUTH_CLIENT_ID!, client_secret: process.env.GOOGLE_OAUTH_CLIENT_SECRET!, refresh_token: process.env.INBOX_REFRESH_TOKEN!, grant_type: "refresh_token" }) }).then((r) => r.json());
-  if (!token.access_token) throw new Error(`Google sign-in for the inbox failed: ${token.error ?? "no token"}`);
-  const get = async (path: string) => { const r = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/${path}`, { headers: { Authorization: `Bearer ${token.access_token}` } }); const j = await r.json(); if (!r.ok) throw new Error(`Gmail said no (${r.status}): ${j.error?.message ?? ""}`); return j; };
-  const list = await get("messages?maxResults=100&q=" + encodeURIComponent("newer_than:30d in:inbox"));
-  const out: Mail[] = [];
-  for (const { id } of (list.messages ?? []) as { id: string }[]) {
-    const p = await simpleParser(Buffer.from((await get(`messages/${id}?format=raw`)).raw, "base64url"));
-    const addresses = (v: unknown) => [v ?? []].flat().flatMap((a: any) => a.value ?? []).map((a: any) => a.address ?? "").filter(Boolean) as string[];
-    out.push({ id: p.messageId || id, from: addresses(p.from)[0] ?? "", to: addresses(p.to), cc: addresses(p.cc), subject: p.subject ?? "", text: p.text ?? "", date: (p.date ?? new Date()).toISOString(), files: p.attachments.map((a) => a.filename ?? "file") });
+/** Inbound emails in the conversations of the funder and merchant contacts of our submissions. Read only. */
+async function readConversations(repo: DataStore): Promise<Mail[]> {
+  const subs = await repo.list("Lender_Submissions"), loc = process.env.GHL_LOCATION_ID!;
+  const get = async (path: string) => {
+    const r = await fetch(`https://services.leadconnectorhq.com${path}`, { headers: { Authorization: `Bearer ${process.env.GHL_API_TOKEN}`, Version: "2021-04-15", Accept: "application/json" } });
+    if (!r.ok) throw new Error(`GoHighLevel said no (${r.status}) when reading conversations.`);
+    return r.json();
+  };
+  const contacts = [...new Set(subs.flatMap((s) => [s.ghl_funder_contact_id, s.ghl_merchant_contact_id]).filter(Boolean))];
+  const known = new Set((await repo.list("Emails")).map((e) => e.provider_message_id)), out: Mail[] = [];
+  const all = (v: unknown) => ([] as string[]).concat((v as string | string[]) ?? []).flatMap((x) => String(x).match(/[^\s<>,;"]+@[^\s<>,;"]+/g) ?? []);
+  for (const contact of contacts) {
+    for (const c of (await get(`/conversations/search?locationId=${loc}&contactId=${contact}`)).conversations ?? []) {
+      const messages = (await get(`/conversations/${c.id}/messages?limit=50`)).messages?.messages ?? [];
+      for (const id of new Set<string>(messages.flatMap((m: { meta?: { email?: { messageIds?: string[] } } }) => m.meta?.email?.messageIds ?? []))) {
+        if (known.has(id)) continue;
+        const d = await get(`/conversations/messages/email/${id}`), m = d.emailMessage ?? d;
+        if (m?.direction !== "inbound") continue;
+        out.push({ id: String(m.id ?? id), from: all(m.from)[0] ?? "", to: all(m.to), cc: all(m.cc), subject: String(m.subject ?? ""), text: plainText(String(m.body ?? "")), date: String(m.dateAdded ?? ""), files: all([]).concat((m.attachments ?? []).map((a: unknown) => String(typeof a === "string" ? a : (a as { name?: string }).name ?? "file").split("/").pop()!)) });
+      }
+    }
   }
   return out;
 }
@@ -69,6 +81,6 @@ let running: Promise<number> | null = null, lastRun = 0;
 export function syncInboxOnce(repo: DataStore): Promise<number> {
   if (running) return running;
   if (!inboxConfigured() || Date.now() - lastRun < 60_000) return Promise.resolve(0);
-  running = readInbox().then((m) => saveMails(repo, m, [process.env.INBOX_EMAIL!, process.env.GHL_SENDER_EMAIL ?? ""])).finally(() => { running = null; lastRun = Date.now(); });
+  running = readConversations(repo).then((m) => saveMails(repo, m, [process.env.INBOX_EMAIL ?? "", process.env.GHL_SENDER_EMAIL ?? ""].filter(Boolean))).finally(() => { running = null; lastRun = Date.now(); });
   return running;
 }
