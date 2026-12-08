@@ -3,6 +3,7 @@ import { repo } from "@/lib/server/context";
 import { ghlClient, ghlConfig, ghlConfigured } from "@/lib/server/ghl";
 import { syncRepliesOnce } from "@/lib/server/emails";
 import { syncInboxOnce } from "@/lib/server/inbox";
+import { AI_TYPES } from "@/lib/server/email-ai";
 import { SendContract } from "@/components/send-contract";
 import { bytes, ghlLink } from "@/lib/emails/view";
 import { ScrollEnd } from "@/components/scroll-end";
@@ -50,6 +51,7 @@ export default async function Emails({ searchParams }: { searchParams: Promise<{
             <div className="ib-body"><span className="ib-av sm">{initials(e.direction === "received" ? e.from_name || e.from_email : e.from_name || e.from_email)}</span>
               <div className="ib-c"><div className="ib-top"><b>{e.direction === "received" ? e.from_name || e.from_email : e.from_name || "You"}</b><span className="m"> to {e.direction === "received" ? e.to_email : e.to_email}{e.cc ? `, cc ${e.cc}` : ""}</span><time>{new Date(at(e)).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}</time></div>
                 {e.status === "failed" ? <div className="ib-fail">⚠ Failed{e.error ? `: ${e.error}` : ""}</div> : e.status !== "sent" && e.status !== "received" && <div className="m">{e.status}</div>}
+                {e.ai_type && <div className="ib-ai"><b>AI: {AI_TYPES[e.ai_type as keyof typeof AI_TYPES] ?? e.ai_type}</b> {e.ai_summary}</div>}
                 <div className="ib-text">{plain(e)}</div>
                 {atts.filter((a) => a.email_id === e.email_id).map((a) => <a key={a.attachment_id} className="ib-att" href={`/api/emails/attachments/${encodeURIComponent(a.attachment_id)}`} target="_blank">📎 {a.filename} <small>{bytes(a.size_bytes)}</small></a>)}</div></div></article>)}</div>)}</ScrollEnd>
       </> : <div className="ib-empty">No conversation to show yet.</div>}

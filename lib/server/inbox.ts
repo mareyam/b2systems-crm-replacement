@@ -2,6 +2,7 @@ import type { DataStore } from "@/lib/data/store";
 import { stableId } from "@/lib/ids";
 import { toHtml } from "@/lib/outreach/template";
 import { replyOnly } from "./emails";
+import { labelEmails, openaiReader, type Reader } from "./email-ai";
 
 /** Reads funder and merchant emails (including ones that CC us) from GoHighLevel conversations. Only emails that belong to one of our submissions are saved; the rest are ignored. */
 export interface Mail { id: string; from: string; to: string[]; cc: string[]; subject: string; text: string; date: string; files: string[]; conversation?: string }
@@ -21,6 +22,13 @@ export function matchEmail(mail: Mail, list: Candidate[], own: string[] = []): C
   return fit.length === 1 ? fit[0] : null;
 }
 
+const involved = (mail: Mail, list: Candidate[], own: string[]) => {
+  const people = [mail.from, ...mail.to, ...mail.cc].map(low).filter((p) => !own.includes(p));
+  return list.filter((c) => [...c.funderEmails, ...c.merchantEmails].some((a) => people.includes(low(a))));
+};
+/** Mail the AI could not place, so it is not asked again on every page load. */
+const unplaced = new Set<string>();
+
 async function candidates(repo: DataStore): Promise<Candidate[]> {
   const [subs, merchants, applicants, outreach] = await repo.listMany(["Lender_Submissions", "Merchants", "Applicants", "Lender_Outreach"]);
   return subs.map((s) => {
@@ -31,14 +39,21 @@ async function candidates(repo: DataStore): Promise<Candidate[]> {
   });
 }
 
-export async function saveMails(repo: DataStore, mails: Mail[], ownAddresses: string[]) {
+export async function saveMails(repo: DataStore, mails: Mail[], ownAddresses: string[], read?: Reader) {
   const list = await candidates(repo), own = ownAddresses.map(low);
   const known = new Set((await repo.list("Emails")).map((e) => e.provider_message_id));
   let added = 0;
   for (const mail of mails) {
     if (known.has(mail.id)) continue;
     if (own.includes(low(mail.from))) continue;
-    const c = matchEmail(mail, list, own);
+    let c = matchEmail(mail, list, own);
+    // the rules could not tell: let the AI choose, only among submissions of the people on this email
+    const near = c || !read || unplaced.has(mail.id) ? [] : involved(mail, list, own);
+    if (near.length) {
+      const picked = await read!(mail, near).catch((e) => { console.error("AI email reading failed", e instanceof Error ? e.message : e); return null; });
+      c = near.find((x) => x.submission_id === picked?.submission_id) ?? null;
+      if (picked && !c) unplaced.add(mail.id);
+    }
     if (!c) continue;
     const now = new Date().toISOString(), text = [mail.text.trim().slice(0, 20000), mail.files.length ? `Attached: ${mail.files.join(", ")}` : ""].filter(Boolean).join("\n\n");
     const n = await repo.create("Emails", [{ email_id: stableId("EML", "in", mail.id), thread_id: mail.conversation || `cc-${c.submission_id}`, direction: "received", status: "received", from_name: c.merchantEmails.map(low).includes(low(mail.from)) ? c.merchant_name : c.lender_name, from_email: mail.from, to_name: "", to_email: mail.to.join(", "), cc: mail.cc.join(", "), bcc: "", subject: mail.subject, body_text: text, body_html: toHtml(text),
@@ -84,6 +99,10 @@ let running: Promise<number> | null = null, lastRun = 0;
 export function syncInboxOnce(repo: DataStore): Promise<number> {
   if (running) return running;
   if (!inboxConfigured() || Date.now() - lastRun < 60_000) return Promise.resolve(0);
-  running = readConversations(repo).then((m) => saveMails(repo, m, ownAddresses())).finally(() => { running = null; lastRun = Date.now(); });
+  running = readConversations(repo).then(async (m) => {
+    const read = process.env.OPENAI_API_KEY ? openaiReader : undefined, added = await saveMails(repo, m, ownAddresses(), read);
+    if (read) await labelEmails(repo, read);
+    return added;
+  }).finally(() => { running = null; lastRun = Date.now(); });
   return running;
 }

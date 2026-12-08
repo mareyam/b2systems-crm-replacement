@@ -1,5 +1,6 @@
 import { effectiveCategory } from "@/lib/transactions/classify";
 import { ManualReview } from "@/components/manual-review";
+import { AI_TYPES } from "@/lib/server/email-ai";
 import { syncInboxOnce, inboxConfigured } from "@/lib/server/inbox";
 import Link from "next/link";
 import { repo } from "@/lib/server/context";
@@ -108,7 +109,7 @@ export default async function Deal({ params, searchParams }: { params: Promise<{
             <div className="dd-sh"><span className={`dd-n${done ? " ok" : now ? " cur" : ""}`}>{done ? "✓" : i + 1}</span><div><b>{s.title}</b><span>{s.desc}</span></div>{off && <em className="dd-off">Locked</em>}</div>
             {(now || done) && s.key === "underwriting" && outreach.length > 0 && <div className="dd-body">{<div className="dd-sent"><b>Emails sent ({outreach.length})</b><ul>{outreach.map((r) => <li key={r.outreach_id}><span>{r.lender_name}</span><small>{r.to_email} · {new Date(r.sent_at).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" })}</small></li>)}</ul></div>}</div>}
             {!lost && s.key === "request contract" && !off && <div className="dd-body">
-              {ccMails.length > 0 ? <div className="dd-sent"><b>Emails received ({ccMails.length})</b><ul>{ccMails.map((e) => <li key={e.email_id}><span>{e.from_name}: {e.subject}</span><small>{new Date(e.email_date).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" })} · <Link href="/emails">read</Link></small></li>)}</ul></div> : inboxConfigured() && <p className="sp-s">No emails from this funder or merchant in GoHighLevel yet.</p>}
+              {ccMails.length > 0 ? <div className="dd-sent"><b>Emails received ({ccMails.length})</b><ul>{ccMails.map((e) => <li key={e.email_id}><span>{e.from_name}: {e.subject}{e.ai_type && <> · <b>AI: {AI_TYPES[e.ai_type as keyof typeof AI_TYPES] ?? e.ai_type}</b></>}</span>{e.ai_summary && <small>{e.ai_summary}</small>}<small>{new Date(e.email_date).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" })} · <Link href="/emails">read</Link></small></li>)}</ul></div> : inboxConfigured() && <p className="sp-s">No emails from this funder or merchant in GoHighLevel yet.</p>}
               {contract.sent !== undefined ? <p className="sp-s">Funder sent the contract to the merchant{contract.sent && ` · ${on(contract.sent)}`}.</p> : next === "sent" && (cur >= 3 || outreach.length > 0) && <ContractMark dealId={d.deal.deal_id} event="sent" label="Funder sent contract (we are CC'd)" />}
               {contract.sent !== undefined && next === "merchant_signed" && <ContractMark dealId={d.deal.deal_id} event="merchant_signed" label="Merchant signed" />}</div>}
             {!lost && s.key === "contract" && !off && <div className="dd-body">
