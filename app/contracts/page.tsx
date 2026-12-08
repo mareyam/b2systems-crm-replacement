@@ -1,30 +1,42 @@
 import Link from "next/link";
 import { repo } from "@/lib/server/context";
+import { CheckContract } from "@/components/check-contract";
+import { contractState } from "@/lib/deals/contract";
 import type { Row } from "@/types";
 
-/** The columns of the board, left to right. A deal moves right as its two contracts are sent and signed: funder first, then the merchant. */
+/** The columns of the board: we ask the funder, the funder sends the contract to the merchant, then both sign. */
 const COLS = [
-  { key: "send", title: "Send to funder", hint: "Nothing sent yet" },
-  { key: "funder", title: "Funder signing", hint: "Waiting for the funder" },
-  { key: "ready", title: "Send to merchant", hint: "Funder has signed" },
-  { key: "merchant", title: "Merchant signing", hint: "Waiting for the merchant" },
+  { key: "funder", title: "Sent to funder", hint: "Waiting for the funder's contract" },
+  { key: "merchant", title: "Sent to merchant", hint: "Waiting for signatures" },
   { key: "done", title: "Fully signed", hint: "Both have signed" },
 ] as const;
 type Col = (typeof COLS)[number]["key"];
-const colOf = (funder: string, merchant: string): Col => (merchant === "Signed" ? "done" : merchant === "Sent" || merchant === "Viewed" ? "merchant" : funder === "Signed" ? "ready" : funder === "Sent" || funder === "Viewed" ? "funder" : "send");
+const colOf = (funder: string, merchant: string): Col => (funder === "Signed" && merchant === "Signed" ? "done" : merchant !== "Not Sent" ? "merchant" : "funder");
 const day = (iso?: string) => (iso ? new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "");
 const money = (v?: string) => { const n = Number((v ?? "").replace(/[$,\s]/g, "")); return Number.isFinite(n) && n > 0 ? `$${n.toLocaleString("en-US")}` : ""; };
 const initials = (s: string) => s.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]?.toUpperCase()).join("") || "?";
 const label = (s: string) => (s === "Signed" ? "Signed" : s === "Viewed" ? "Opened" : s === "Sent" ? "Sent" : "Not sent");
 const dot = (s: string) => (s === "Signed" ? "ok" : s === "Sent" || s === "Viewed" ? "wait" : "off");
 
-/** Contracts: every funder submission on a board. Each deal has two separate contracts, the funder's first and then the merchant's. */
+/** Contracts: every funder submission on a board of three columns. */
 export default async function Contracts({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
   const { q = "" } = await searchParams;
-  const [subs, merchants, deals] = await repo().listMany(["Lender_Submissions", "Merchants", "Deals"]);
+  const [subs, merchants, deals, log] = await repo().listMany(["Lender_Submissions", "Merchants", "Deals", "Audit_Log"]);
   const mname = (id: string) => merchants.find((m) => m.merchant_id === id)?.legal_name ?? id;
-  const items = subs.map((s: Row) => {
-    const funder = s.contract_status || "Not Sent", merchant = "Not Sent"; // the merchant contract is not connected yet
+  // steps clicked on a deal page belong to the deal, so such a deal shows as one card
+  const marks = new Map<string, ReturnType<typeof contractState>>();
+  for (const id of new Set(log.filter((l) => l.entity_type === "contract_tracking").map((l) => l.entity_id))) {
+    const state = contractState(log.filter((l) => l.entity_type === "contract_tracking" && l.entity_id === id) as never);
+    if (Object.keys(state).length && deals.some((d) => d.deal_id === id)) marks.set(id, state);
+  }
+  const marked: Row[] = [...marks].map(([id, m]) => {
+    const own = subs.filter((x) => x.deal_id === id);
+    return { submission_id: `deal-${id}`, deal_id: id, merchant_id: deals.find((d) => d.deal_id === id)!.merchant_id, lender_name: own.length === 1 ? own[0].lender_name : "Funder not recorded",
+      contract_status: m.funder_signed !== undefined ? "Signed" : "Not Sent", contract_signed_at: m.funder_signed ?? "", merchant_contract_status: m.merchant_signed !== undefined ? "Signed" : m.sent !== undefined ? "Sent" : "Not Sent",
+      merchant_contract_sent_at: m.sent ?? "", merchant_contract_signed_at: m.merchant_signed ?? "", updated_at: m.funder_signed ?? m.merchant_signed ?? m.sent ?? "" };
+  });
+  const items = [...marked, ...subs.filter((x) => !marks.has(x.deal_id))].map((s: Row) => {
+    const funder = s.contract_status || "Not Sent", merchant = s.merchant_contract_status || "Not Sent";
     return { s, funder, merchant, col: colOf(funder, merchant), merchantName: mname(s.merchant_id), amount: money(deals.find((d) => d.deal_id === s.deal_id)?.requested_amount) };
   }).filter((x) => !q || `${x.merchantName} ${x.s.lender_name} ${x.s.deal_id}`.toLowerCase().includes(q.toLowerCase()))
     .sort((a, b) => (b.s.updated_at ?? "").localeCompare(a.s.updated_at ?? ""));
@@ -32,8 +44,8 @@ export default async function Contracts({ searchParams }: { searchParams: Promis
   return <div className="dash">
     <div className="dash-head"><h1>Contracts</h1></div>
     <div className="cb-bar">
-      <p className="fm-s">Every deal has <b>two separate contracts</b>. The <b>funder</b> signs first. Then the <b>merchant</b> gets theirs.</p>
-      <form action="/contracts"><input name="q" defaultValue={q} placeholder="Search merchant, funder or deal…" className="input" /></form>
+      <p className="fm-s">We request the contract from the <b>funder</b>. The funder sends it to the <b>merchant</b>. It is done when both have signed.</p>
+      <CheckContract className="cb-go" /><form action="/contracts"><input name="q" defaultValue={q} placeholder="Search merchant, funder or deal…" className="input" /></form>
     </div>
     <div className="cb-board">{COLS.map((c, i) => { const list = items.filter((x) => x.col === c.key); return <section key={c.key} className="cb-col">
       <header><span className="cb-n">{i + 1}</span><div><b>{c.title}</b><small>{c.hint}</small></div><em>{list.length}</em></header>
@@ -41,9 +53,9 @@ export default async function Contracts({ searchParams }: { searchParams: Promis
         <div className="cb-c1"><span className="cb-av">{initials(merchantName)}</span><div><Link href={`/deals/${encodeURIComponent(s.deal_id)}`}><b>{merchantName}</b></Link><small>{s.lender_name}{amount ? ` · ${amount}` : ""}</small></div></div>
         <div className="cb-sig">
           <div className={`cb-s ${dot(funder)}`}><i /><span>Funder</span><b>{label(funder)}</b><small>{day(s.contract_signed_at || s.contract_sent_at)}</small></div>
-          <div className={`cb-s ${dot(merchant)}`}><i /><span>Merchant</span><b>{funder === "Signed" ? "Ready" : "Waiting"}</b><small /></div>
+          <div className={`cb-s ${dot(merchant)}`}><i /><span>Merchant</span><b>{merchant !== "Not Sent" ? label(merchant) : "Waiting"}</b><small>{day(s.merchant_contract_signed_at || s.merchant_contract_sent_at)}</small></div>
         </div>
-        <div className="cb-f"><Link href="/emails" className="cb-l">Open conversation</Link>{c.key === "ready" && <button type="button" className="cb-go" disabled title="Merchant contract sending is not connected yet">Send to merchant</button>}</div>
+        <div className="cb-f"><Link href="/emails" className="cb-l">Open conversation</Link>{!s.submission_id.startsWith("deal-") && funder !== "Not Sent" && merchant !== "Signed" && <CheckContract submissionId={s.submission_id} className="cb-l" />}</div>
       </article>) : <div className="cb-empty">Nothing here</div>}</div>
     </section>; })}</div>
   </div>;

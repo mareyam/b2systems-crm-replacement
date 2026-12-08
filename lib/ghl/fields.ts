@@ -6,7 +6,7 @@ import type { Merchant } from "@/types";
  * Standard GHL fields carry the owner's name, birthday, personal email and phone, and the home address.
  * Everything else is a custom field, kept in the folders below in this order.
  */
-export const FOLDERS = ["1. OWNER INFORMATION", "2. MERCHANT INFORMATION", "3. LENDER REQUIREMENTS", "4. PERSONAL TAX & CREDIT", "5. LENDER INFORMATION"] as const;
+export const FOLDERS = ["1. OWNER INFORMATION", "2. MERCHANT INFORMATION", "3. LENDER REQUIREMENTS", "4. PERSONAL TAX & CREDIT", "5. LENDER INFORMATION", "6. CONTRACT DETAILS"] as const;
 export const LENDER_STATUSES = ["Email Sent", "Contract Sent", "Contract Viewed", "Contract Signed", "Approved / Funded", "Declined"] as const;
 export type GhlType = "TEXT" | "NUMERICAL" | "DATE" | "PHONE" | "SINGLE_OPTIONS" | "LARGE_TEXT";
 export interface GhlField { key: string; name: string; type: GhlType; folder: number; options?: readonly string[] }
@@ -57,6 +57,16 @@ export const FIELDS: GhlField[] = [
   { key: "lender_min_credit", name: "Lender Own Minimum Credit Score", type: "NUMERICAL", folder: 4 },
   { key: "lender_min_revenue", name: "Lender Own Minimum Monthly Revenue", type: "NUMERICAL", folder: 4 },
   { key: "lender_states", name: "Lender States Served", type: "TEXT", folder: 4 },
+
+  // 6. CONTRACT DETAILS: written onto the signer's contact just before a contract is made, from the Lender Submission
+  { key: "contract_submission_id", name: "Contract Submission ID", type: "TEXT", folder: 5 },
+  { key: "contract_deal_id", name: "Contract Deal ID", type: "TEXT", folder: 5 },
+  { key: "contract_merchant", name: "Contract Merchant Name", type: "TEXT", folder: 5 },
+  { key: "contract_owner", name: "Contract Owner Name", type: "TEXT", folder: 5 },
+  { key: "contract_address", name: "Contract Merchant Address", type: "TEXT", folder: 5 },
+  { key: "contract_amount", name: "Contract Funding Amount", type: "TEXT", folder: 5 },
+  { key: "contract_funder", name: "Contract Funder Name", type: "TEXT", folder: 5 },
+  { key: "contract_date", name: "Contract Date", type: "TEXT", folder: 5 },
 ];
 
 /** What goes on a lender's GoHighLevel contact besides its name, email and the "Lender" tag. `isNew` decides whether Status starts at "Email Sent". */
@@ -95,3 +105,7 @@ export function contactFor(m: Merchant, owner: Row | undefined) {
   };
   return { standard, custom };
 }
+
+/** What the contract says, taken from one Lender Submission (never from the signer's own contact). */
+export interface ContractFacts { submissionId: string; dealId: string; merchant: string; owner: string; address: string; amount: string; funder: string; date: string }
+export const contractFor = (f: ContractFacts): Record<string, string> => ({ contract_submission_id: f.submissionId, contract_deal_id: f.dealId, contract_merchant: f.merchant, contract_owner: f.owner, contract_address: f.address, contract_amount: f.amount, contract_funder: f.funder, contract_date: f.date });

@@ -22,7 +22,7 @@ export function Uploader({ dealId }: { dealId: string }) {
   return (
     <section className="panel">
       <h3>Upload bank statements</h3>
-      <p className="m mb-2">PDF only, up to 22 MB each. Scanned statements are read with OCR by the extraction model. Reprocessing a statement does not duplicate transactions.</p>
+      <p className="m mb-2">PDF only. Scanned statements are read with OCR by the extraction model. Reprocessing a statement does not duplicate transactions.</p>
       <div className="bar">
         <input type="file" accept="application/pdf" multiple className="input" disabled={busy} onChange={(e) => setItems([...(e.target.files ?? [])].map((file) => ({ file, state: "ready", detail: [] })))} />
         <button className="btn pri" disabled={busy || !items.length} onClick={process}>{busy ? "Processing…" : "Process"}</button>

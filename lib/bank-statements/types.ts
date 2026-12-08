@@ -1,2 +1,2 @@
 import type { Extraction } from "./extraction-schema";
-export type Extractor = (pdf: Buffer, filename: string) => Promise<Extraction>;
+export type Extractor = (pdf: Buffer, filename: string, focus?: string) => Promise<Extraction>;

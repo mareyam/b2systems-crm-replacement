@@ -4,47 +4,70 @@ import { localSheetsClient } from "@/lib/google-sheets/local-client";
 import { checkContract, sendSubmissionContract, syncContractStatus } from "@/lib/server/contracts";
 import type { Ghl } from "@/lib/server/ghl";
 
-const rec = (id: string, email: string, order: number, primary = false) => ({ id, email, order, primary, done: false });
+const rec = (id: string) => ({ id, email: "x@y.com", order: 1, primary: true, done: false });
 describe("checking the contract draft before it is sent", () => {
-  it("passes when the merchant signs first and the lender signs second", () => expect(checkContract({ status: "draft", recipients: [rec("M", "o@x.com", 1, true), rec("L", "Deals@Kapitus.com", 2)] }, "M", "deals@kapitus.com")).toEqual([]));
-  it("fails when both sign at the same time", () => expect(checkContract({ status: "draft", recipients: [rec("M", "o@x.com", 1, true), rec("L", "d@k.com", 1)] }, "M", "d@k.com").join()).toMatch(/does not sign before/));
-  it("fails for the wrong lender or a missing signer", () => {
-    expect(checkContract({ status: "draft", recipients: [rec("M", "o@x.com", 1, true), rec("L", "other@k.com", 2)] }, "M", "d@k.com").join()).toMatch(/lender .* is not a signer/);
-    expect(checkContract({ status: "draft", recipients: [rec("L", "d@k.com", 2)] }, "M", "d@k.com").join()).toMatch(/merchant is not a signer/);
+  it("passes for a draft with only the right signer", () => expect(checkContract({ status: "draft", recipients: [rec("F")] }, "F")).toEqual([]));
+  it("fails for the wrong signer, two signers or a document that is not a draft", () => {
+    expect(checkContract({ status: "draft", recipients: [rec("M")] }, "F").join()).toMatch(/not the right contact/);
+    expect(checkContract({ status: "draft", recipients: [rec("F"), rec("M")] }, "F").join()).toMatch(/2 signers/);
+    expect(checkContract({ status: "sent", recipients: [rec("F")] }, "F").join()).toMatch(/not a draft/);
   });
 });
 
-const setup = async (order: number) => {
+const IDS = { "Contract Merchant Name": "f1", "Contract Funder Name": "f2" };
+const setup = async (opts: { funderContact?: string; recipientsFor?: (contactId: string) => string[] } = {}) => {
   const repo = new Repository(localSheetsClient(null, undefined), 0); await repo.setupSchema();
   await repo.create("Merchants", [{ merchant_id: "M1", legal_name: "ACME LLC", created_at: "", updated_at: "" }]);
   await repo.create("Applicants", [{ applicant_id: "A1", merchant_id: "M1", first_name: "Sam", last_name: "Lee", email: "sam@acme.com", role: "Owner", ownership_pct: "100", created_at: "", updated_at: "" }]);
-  await repo.create("Deals", [{ deal_id: "D1", merchant_id: "M1", status: "processing", ghl_opportunity_id: "OPP1", created_at: "", updated_at: "" }]);
-  await repo.create("Lender_Submissions", [{ submission_id: "S1", merchant_id: "M1", deal_id: "D1", lender_key: "L1", lender_name: "Kapitus", status: "open", funder_email: "deals@kapitus.com", created_at: "", updated_at: "" }]);
-  const log: unknown[][] = []; let doc = "draft";
-  const ghl = { customFieldIds: async () => ({}), upsertMerchantContact: async (i: { standard: unknown }) => { log.push(["merchant"]); return { id: "MC1" }; }, pipeline: async () => ({ id: "P", stages: { "Contract Sent": "S2", "Contract Viewed": "S3", "Contract Signed": "S4" } }),
-    createContract: async (i: unknown) => { log.push(["create", i]); return { documentId: "DOC1" }; }, contract: async () => ({ id: "DOC1", status: doc, recipients: [rec("MC1", "sam@acme.com", 1, true), rec("LC", "deals@kapitus.com", order)] }),
-    sendContract: async () => { log.push(["send"]); doc = "sent"; }, moveOpportunity: async (id: string, st: string) => { log.push(["move", id, st]); } } as unknown as Ghl;
-  return { repo, ghl, log, setDoc: (s: string) => { doc = s; } };
+  await repo.create("Deals", [{ deal_id: "D1", merchant_id: "M1", status: "processing", requested_amount: "150000", ghl_opportunity_id: "OPP1", created_at: "", updated_at: "" }]);
+  await repo.create("Lender_Submissions", [{ submission_id: "S1", merchant_id: "M1", deal_id: "D1", lender_key: "L1", lender_name: "Kapitus", status: "open", ghl_funder_contact_id: opts.funderContact ?? "FC", created_at: "", updated_at: "" }]);
+  const log: unknown[][] = []; const docs: Record<string, { contact: string; status: string }> = {}; let n = 0;
+  const ghl = { customFieldIds: async () => IDS, upsertMerchantContact: async () => ({ id: "MC" }), pipeline: async () => ({ id: "P", stages: { "Contract Sent": "S2", "Contract Viewed": "S3", "Contract Signed": "S4" } }),
+    setContactFields: async (id: string, f: unknown) => { log.push(["fields", id, f]); },
+    createContract: async (i: { contactId: string }) => { const id = `DOC${++n}`; docs[id] = { contact: i.contactId, status: "draft" }; log.push(["create", i.contactId]); return { documentId: id }; },
+    contract: async (id: string) => (docs[id] ? { id, status: docs[id].status, recipients: (opts.recipientsFor ? opts.recipientsFor(docs[id].contact) : [docs[id].contact]).map(rec) } : null),
+    sendContract: async ({ documentId }: { documentId: string }) => { log.push(["send", docs[documentId].contact]); docs[documentId].status = "sent"; }, moveOpportunity: async (id: string, st: string) => { log.push(["move", id, st]); } } as unknown as Ghl;
+  return { repo, ghl, log, docs };
 };
-describe("sending the contract of one lender submission", () => {
-  it("sends once, saves it on that submission, moves the opportunity, and refuses a second send", async () => {
-    const { repo, ghl, log } = await setup(2);
-    expect(await sendSubmissionContract(repo, ghl, "S1", "t")).toMatchObject({ documentId: "DOC1", status: "Sent" });
-    expect(log.filter((l) => l[0] === "send")).toHaveLength(1); expect(log).toContainEqual(["move", "OPP1", "S2"]);
+
+describe("contracts of one lender submission: funder first, then the merchant", () => {
+  it("sends to the funder, with this submission's details written on the funder's contact, and refuses a second send", async () => {
+    const { repo, ghl, log } = await setup();
+    expect(await sendSubmissionContract(repo, ghl, "S1", "funder", "t")).toMatchObject({ role: "funder", status: "Sent" });
+    expect(log).toContainEqual(["fields", "FC", [{ id: "f1", field_value: "ACME LLC" }, { id: "f2", field_value: "Kapitus" }]]);
+    expect(log).toContainEqual(["send", "FC"]); expect(log).toContainEqual(["move", "OPP1", "S2"]);
     expect(await repo.get("Lender_Submissions", "S1")).toMatchObject({ contract_document_id: "DOC1", contract_status: "Sent" });
-    await expect(sendSubmissionContract(repo, ghl, "S1", "t")).rejects.toThrow(/already sent/);
+    await expect(sendSubmissionContract(repo, ghl, "S1", "funder", "t")).rejects.toThrow(/already sent/);
   });
-  it("does not send when the signing order is wrong", async () => {
-    const { repo, ghl, log } = await setup(1);
-    await expect(sendSubmissionContract(repo, ghl, "S1", "t")).rejects.toThrow(/NOT sent.*signing order/);
-    expect(log.some((l) => l[0] === "send")).toBe(false); expect((await repo.get("Lender_Submissions", "S1"))?.contract_document_id ?? "").toBe("");
+  it("finds the funder's contact from the email that went to it when the submission has none saved, and saves it", async () => {
+    const { repo, ghl, log } = await setup({ funderContact: "" });
+    await repo.create("Lender_Outreach", [{ outreach_id: "O1", merchant_id: "M1", deal_id: "D1", lender_key: "L1", lender_name: "Kapitus", to_email: "d@k.com", status: "sent", ghl_contact_id: "FC9", sent_at: "2026-01-01T00:00:00Z" }]);
+    await sendSubmissionContract(repo, ghl, "S1", "funder", "t");
+    expect(log).toContainEqual(["send", "FC9"]); expect((await repo.get("Lender_Submissions", "S1"))?.ghl_funder_contact_id).toBe("FC9");
   });
-  it("marks Signed only when GoHighLevel says completed, and never goes backwards", async () => {
-    const { repo, ghl, log, setDoc } = await setup(2);
-    await sendSubmissionContract(repo, ghl, "S1", "t");
-    setDoc("viewed"); await syncContractStatus(repo, ghl); expect((await repo.get("Lender_Submissions", "S1"))?.contract_status).toBe("Viewed");
-    setDoc("sent"); await syncContractStatus(repo, ghl); expect((await repo.get("Lender_Submissions", "S1"))?.contract_status).toBe("Viewed");
-    setDoc("completed"); await syncContractStatus(repo, ghl); expect(await repo.get("Lender_Submissions", "S1")).toMatchObject({ contract_status: "Signed", contract_signed_ref: "DOC1" });
-    expect(log).toContainEqual(["move", "OPP1", "S4"]);
+  it("says so when the lender has no GoHighLevel contact at all", async () => { const { repo, ghl } = await setup({ funderContact: "" }); await expect(sendSubmissionContract(repo, ghl, "S1", "funder", "t")).rejects.toThrow(/Send it an email first/); });
+  it("never sends the merchant's contract before the funder has signed", async () => {
+    const { repo, ghl, log } = await setup(); await sendSubmissionContract(repo, ghl, "S1", "funder", "t");
+    await expect(sendSubmissionContract(repo, ghl, "S1", "merchant", "t")).rejects.toThrow(/funder has not signed/);
+    expect(log.filter((l) => l[0] === "send")).toHaveLength(1);
+  });
+  it("sends the merchant's contract by itself once the funder's is completed, and marks Fully signed only when both are", async () => {
+    const { repo, ghl, log, docs } = await setup(); await sendSubmissionContract(repo, ghl, "S1", "funder", "t");
+    docs.DOC1.status = "viewed"; await syncContractStatus(repo, ghl); expect((await repo.get("Lender_Submissions", "S1"))?.contract_status).toBe("Viewed"); expect(log.some((l) => l[0] === "send" && l[1] === "MC")).toBe(false);
+    docs.DOC1.status = "completed"; await syncContractStatus(repo, ghl);
+    expect(await repo.get("Lender_Submissions", "S1")).toMatchObject({ contract_status: "Signed", merchant_contract_document_id: "DOC2", merchant_contract_status: "Sent" });
+    expect(log).toContainEqual(["send", "MC"]); expect(log.filter((l) => l[0] === "move").pop()).toEqual(["move", "OPP1", "S2"]); // funder signed alone: still "Contract Sent"
+    docs.DOC2.status = "completed"; await syncContractStatus(repo, ghl);
+    expect(await repo.get("Lender_Submissions", "S1")).toMatchObject({ merchant_contract_status: "Signed" }); expect(log.filter((l) => l[0] === "move").pop()).toEqual(["move", "OPP1", "S4"]);
+  });
+  it("does nothing for a status that is older than what we have", async () => {
+    const { repo, ghl, docs } = await setup(); await sendSubmissionContract(repo, ghl, "S1", "funder", "t");
+    docs.DOC1.status = "completed"; await syncContractStatus(repo, ghl, "S1"); docs.DOC1.status = "sent"; await syncContractStatus(repo, ghl, "S1");
+    expect((await repo.get("Lender_Submissions", "S1"))?.contract_status).toBe("Signed");
+  });
+  it("does not send when the funder's contact is the merchant's contact, or the draft has the wrong signers", async () => {
+    const a = await setup({ funderContact: "MC" }); await expect(sendSubmissionContract(a.repo, a.ghl, "S1", "funder", "t")).rejects.toThrow(/same as a merchant/); expect(a.log.some((l) => l[0] === "send")).toBe(false);
+    const b = await setup({ recipientsFor: (c) => [c, "OTHER"] }); await expect(sendSubmissionContract(b.repo, b.ghl, "S1", "funder", "t")).rejects.toThrow(/NOT sent/); expect(b.log.some((l) => l[0] === "send")).toBe(false);
+    expect((await b.repo.get("Lender_Submissions", "S1"))?.contract_document_id ?? "").toBe("");
   });
 });

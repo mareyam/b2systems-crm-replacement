@@ -16,8 +16,8 @@ const setup = async (owner: Record<string, string> | null) => {
   return { repo, ghl, calls };
 };
 describe("merchant contact in GoHighLevel", () => {
-  it("has five ordered folders and unique field names, with the exact lender names", () => {
-    expect(FOLDERS).toHaveLength(5); expect(new Set(FIELDS.map((f) => f.name)).size).toBe(FIELDS.length);
+  it("has six ordered folders and unique field names, with the exact lender names", () => {
+    expect(FOLDERS).toHaveLength(6); expect(new Set(FIELDS.map((f) => f.name)).size).toBe(FIELDS.length);
     expect(FIELDS.filter((f) => f.folder === 2).every((f) => f.name.startsWith("Lender ") && f.name.endsWith("Required") || f.name === "Lender Time in Business Required (Years)")).toBe(true);
   });
   it("makes one contact from the owner, then updates it", async () => {

@@ -7,7 +7,7 @@ import { PROMPT } from "./prompt";
 import type { Extractor } from "./types";
 
 export function openaiExtractorWith(client?: OpenAI): Extractor {
-  return async (pdf, filename) => {
+  return async (pdf, filename, focus) => {
     if (!client && !process.env.OPENAI_API_KEY) throw new AppError("OPENAI_API_KEY is not configured, so PDFs cannot be extracted.", 503);
     let response;
     try {
@@ -18,7 +18,7 @@ export function openaiExtractorWith(client?: OpenAI): Extractor {
         text: { format: zodTextFormat(ExtractionSchema, "bank_statement") },
         input: [{ role: "user", content: [
           { type: "input_file", filename, file_data: `data:application/pdf;base64,${pdf.toString("base64")}`, detail: "high" },
-          { type: "input_text", text: PROMPT },
+          { type: "input_text", text: focus ? `${PROMPT}\n${focus}` : PROMPT },
         ] }],
       }).finalResponse();
     } catch (e) {

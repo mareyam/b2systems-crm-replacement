@@ -2,7 +2,6 @@ import Link from "next/link";
 import { repo } from "@/lib/server/context";
 import { ghlClient, ghlConfig, ghlConfigured } from "@/lib/server/ghl";
 import { syncRepliesOnce } from "@/lib/server/emails";
-import { syncContractStatusOnce } from "@/lib/server/contracts";
 import { SendContract } from "@/components/send-contract";
 import { bytes, ghlLink } from "@/lib/emails/view";
 import { ScrollEnd } from "@/components/scroll-end";
@@ -20,7 +19,7 @@ const dayLabel = (iso: string) => { const d = new Date(iso), t = new Date(); ret
 export default async function Emails({ searchParams }: { searchParams: Promise<{ c?: string }> }) {
   const { c = "" } = await searchParams;
   // bring in the lenders' replies from GoHighLevel first (a problem here must not hide the emails we already have)
-  if (ghlConfigured()) await Promise.all([syncRepliesOnce(repo(), ghlClient()), syncContractStatusOnce(repo(), ghlClient())]).catch((e) => console.error("reply sync failed", e instanceof Error ? e.message : e));
+  if (ghlConfigured()) await syncRepliesOnce(repo(), ghlClient()).catch((e) => console.error("reply sync failed", e instanceof Error ? e.message : e));
   const [all, atts] = await repo().listMany(["Emails", "Email_Attachments"]);
   const groups = new Map<string, Row[]>(), seen = new Set<string>();
   for (const e of all) { if (seen.has(e.email_id)) continue; seen.add(e.email_id); const k = e.thread_id || e.email_id; groups.set(k, [...(groups.get(k) ?? []), e]); }

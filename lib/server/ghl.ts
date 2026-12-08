@@ -22,6 +22,8 @@ export interface Ghl {
   customFieldIds(): Promise<Record<string, string>>;
   /** The emails the other side sent into one conversation (replies), oldest first. */
   inboundEmails(conversationId: string): Promise<{ id: string; from: string; to: string; subject: string; html: string; date: string }[]>;
+  /** Writes custom field values onto an existing contact (given by GHL field id). Nothing else on the contact changes. */
+  setContactFields(contactId: string, customFields: { id: string; field_value: string }[]): Promise<void>;
   /** Makes a document from the contract template (a draft: nothing is sent). */
   createContract(i: { templateId: string; userId: string; contactId: string; opportunityId: string }): Promise<{ documentId: string }>;
   /** One document as GoHighLevel shows it: its status and who must sign, in which order. */
@@ -102,6 +104,7 @@ export function ghlClient(doFetch: typeof fetch = fetch, cfg = ghlConfig()): Ghl
       }
       return out.sort((a, b) => a.date.localeCompare(b.date));
     },
+    async setContactFields(contactId, customFields) { await call(`/contacts/${encodeURIComponent(contactId)}`, { customFields }, "2021-07-28", "PUT"); },
     async createContract(i) {
       const d = await call("/proposals/templates/send", { templateId: i.templateId, userId: i.userId, locationId: cfg.locationId, contactId: i.contactId, opportunityId: i.opportunityId, sendDocument: false });
       const id = d?.document?._id ?? d?.documentId; if (!id) throw new AppError("GoHighLevel did not return the contract document.", 502);
@@ -119,7 +122,7 @@ export function ghlClient(doFetch: typeof fetch = fetch, cfg = ghlConfig()): Ghl
       }
       return null;
     },
-    async sendContract(i) { await call("/proposals/document/send", { documentId: i.documentId, userId: i.userId, locationId: cfg.locationId }); },
+    async sendContract(i) { await call("/proposals/document/send", { documentId: i.documentId, sentBy: i.userId, locationId: cfg.locationId }); },
     async moveOpportunity(id, stageId) { await call(`/opportunities/${encodeURIComponent(id)}`, { pipelineStageId: stageId }, "2021-07-28", "PUT"); },
     async emailStatus(messageId) {
       if (!messageId) return null;

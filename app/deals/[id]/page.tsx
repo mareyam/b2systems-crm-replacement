@@ -3,6 +3,9 @@ import { repo } from "@/lib/server/context";
 import { loadDeal } from "@/lib/server/deals";
 import { DEAL_STATUSES } from "@/lib/server/validation";
 import { stageOf } from "@/lib/deals/pipeline";
+import { CONTRACT_EVENTS, contractState, contractStep, nextEvent } from "@/lib/deals/contract";
+import { ContractMark } from "@/components/contract-mark";
+import { DeleteMerchant } from "@/components/delete-merchant";
 import { Reviews } from "@/components/reviews";
 import { Badge, Issues, Panel, Table } from "@/components/ui";
 import { ActionButton, StatusSelect } from "@/components/actions";
@@ -27,9 +30,9 @@ const STEPS = [
   { key: "iso review", title: "ISO review", desc: "We may ask for missing or unclear information." },
   { key: "processing", title: "Processing", desc: "We process your documents and check the deal against funder criteria." },
   { key: "underwriting", title: "Underwriting", desc: "You submit the deal to the matched funders." },
-  { key: "request contract", title: "Request contract", desc: "Waiting for the funder to send the contract.", off: true },
-  { key: "contract", title: "Contract", desc: "Review the contract update and follow the merchant's signing progress.", off: true },
-  { key: "final & stips", title: "Final & stips", desc: "Submit final requirements after the contract is signed.", off: true },
+  { key: "request contract", title: "Request contract", desc: "Waiting for the funder to send the contract." },
+  { key: "contract", title: "Contract", desc: "Review the contract update and follow the merchant's signing progress." },
+  { key: "final & stips", title: "Final & stips", desc: "Submit final requirements after the contract is signed." },
   { key: "deal won", title: "Deal won", desc: "The deal is funded." },
 ];
 const TABS = ["summary", "periods", "accounts", "positions", "transactions", "statements"] as const;
@@ -46,7 +49,12 @@ export default async function Deal({ params, searchParams }: { params: Promise<{
   const id = encodeURIComponent(d.deal.deal_id), q = `?deal=${id}`, url = `/api/deals/${id}`, base = `/deals/${id}`;
   const u = d.underwriting, m = d.merchant, g = (n: string) => u.get(n);
   const stage = stageOf(d.deal.status), lost = stage.key === "deal lost";
-  const cur = lost ? -1 : Math.max(0, STEPS.findIndex((s) => s.key === (stage.key === "offer" ? "underwriting" : stage.key)));
+  const [contractLog, submissions] = await Promise.all([repo().find("Audit_Log", { entity_type: "contract_tracking", entity_id: d.deal.deal_id }), repo().find("Lender_Submissions", { deal_id: d.deal.deal_id })]).catch(() => [[], []]);
+  const contract = contractState(contractLog as never, submissions as never), next = nextEvent(contract);
+  const stageStep = Math.max(0, STEPS.findIndex((s) => s.key === (stage.key === "offer" ? "underwriting" : stage.key)));
+  const cur = lost ? -1 : contractStep(contract) ?? stageStep;
+  const on = (iso?: string) => (iso ? new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "");
+  const lastMarked = [...CONTRACT_EVENTS].reverse().find((e) => contract[e] !== undefined);
   const eligible = d.matches.filter((x) => x.status === "Eligible").length;
   const ranked = [...d.matches].sort((a, b) => (a.status === "Eligible" ? 0 : a.status.startsWith("Potentially") ? 1 : 2) - (b.status === "Eligible" ? 0 : b.status.startsWith("Potentially") ? 1 : 2) || a.lender_name.localeCompare(b.lender_name));
   const allPass = d.recon.length > 0 && d.recon.every((r) => r.result.status === "PASS");
@@ -77,7 +85,7 @@ export default async function Deal({ params, searchParams }: { params: Promise<{
 
   return <div className="dd">
     <nav className="dd-bc"><Link href="/deals">Deals</Link> <span>›</span> {m.legal_name}</nav>
-    <div className="dd-toprow"><h1 className="dd-title">{m.legal_name}</h1><div className="dd-ctl">{/* hidden for now: <StatusSelect url={url} value={d.deal.status} options={DEAL_STATUSES} extra={{ expectedUpdatedAt: d.deal.updated_at }} /> */}<Link className="btn" href={tabLink("statements")}>Add statements</Link>{/* hidden for now: Send to Criteria Dashboard, Merge into, Report, Run analysis and save */}</div></div>
+    <div className="dd-toprow"><h1 className="dd-title">{m.legal_name}</h1><div className="dd-ctl">{/* hidden for now: <StatusSelect url={url} value={d.deal.status} options={DEAL_STATUSES} extra={{ expectedUpdatedAt: d.deal.updated_at }} /> */}<Link className="btn" href={tabLink("statements")}>Add statements</Link><DeleteMerchant id={m.merchant_id} name={m.legal_name} />{/* hidden for now: Send to Criteria Dashboard, Merge into, Report, Run analysis and save */}</div></div>
     {d.deal.status === "merged" && <div className="dd-alert bad"><b>This deal was merged</b><span>{d.deal.source_ref}. Its statements and transactions now live in that deal; nothing was deleted.</span></div>}
     <div className="dd-grid">
       <section>
@@ -85,10 +93,21 @@ export default async function Deal({ params, searchParams }: { params: Promise<{
         <div className="dd-bar"><i style={{ width: `${lost ? 0 : ((cur + 0.5) / STEPS.length) * 100}%` }} /></div>
         {lost && <div className="dd-alert bad"><b>Closed as lost</b><span>This deal is in the Deal lost stage.</span></div>}
         {STEPS.map((s, i) => {
-          const done = !lost && i < cur, now = !lost && i === cur;
-          return <div key={s.key} className={`dd-step${now ? " now" : ""}${s.off ? " off" : ""}`} aria-disabled={s.off || undefined}>
-            <div className="dd-sh"><span className={`dd-n${done ? " ok" : now ? " cur" : ""}`}>{done ? "✓" : i + 1}</span><div><b>{s.title}</b><span>{s.desc}</span></div>{s.off && <em className="dd-off" title="This stage is not built in this app yet">Unavailable</em>}</div>
+          const done = !lost && (i < cur || (i === 7 && contract.funded !== undefined)), now = !lost && i === cur && !done;
+          // Request contract opens with underwriting; Contract when the merchant signs; the last two when both have signed
+          const both = contract.merchant_signed !== undefined && contract.funder_signed !== undefined;
+          const off = i === 4 ? cur < 3 : i === 5 ? contract.merchant_signed === undefined && cur < 5 : i > 5 ? !both && cur < i : false;
+          return <div key={s.key} className={`dd-step${now ? " now" : ""}${off ? " off" : ""}`} aria-disabled={off || undefined}>
+            <div className="dd-sh"><span className={`dd-n${done ? " ok" : now ? " cur" : ""}`}>{done ? "✓" : i + 1}</span><div><b>{s.title}</b><span>{s.desc}</span></div>{off && <em className="dd-off">Locked</em>}</div>
             {(now || done) && s.key === "underwriting" && outreach.length > 0 && <div className="dd-body">{<div className="dd-sent"><b>Emails sent ({outreach.length})</b><ul>{outreach.map((r) => <li key={r.outreach_id}><span>{r.lender_name}</span><small>{r.to_email} · {new Date(r.sent_at).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" })}</small></li>)}</ul></div>}</div>}
+            {!lost && s.key === "request contract" && !off && <div className="dd-body">
+              {contract.sent !== undefined ? <p className="sp-s">Funder sent the contract to the merchant{contract.sent && ` · ${on(contract.sent)}`}.</p> : next === "sent" && (cur >= 3 || outreach.length > 0) && <ContractMark dealId={d.deal.deal_id} event="sent" label="Funder sent contract (we are CC'd)" />}
+              {contract.sent !== undefined && next === "merchant_signed" && <ContractMark dealId={d.deal.deal_id} event="merchant_signed" label="Merchant signed" />}</div>}
+            {!lost && s.key === "contract" && !off && <div className="dd-body">
+              <p className="sp-s">{contract.merchant_signed !== undefined && `Merchant signed ${on(contract.merchant_signed)}.`}{contract.funder_signed !== undefined && ` Funder signed ${on(contract.funder_signed)}.`}</p>
+              {next === "funder_signed" && <ContractMark dealId={d.deal.deal_id} event="funder_signed" label="Funder signed" />}</div>}
+            {!lost && s.key === "final & stips" && both && next === "funded" && <div className="dd-body"><ContractMark dealId={d.deal.deal_id} event="funded" label="Mark deal funded" /></div>}
+            {now && lastMarked && contractLog.some((e) => e.action === lastMarked) && <div className="dd-body"><ContractMark dealId={d.deal.deal_id} event={lastMarked} label="Undo last step" undo /></div>}
             {now && s.key === "underwriting" && <div className="dd-body">
               <ul className="dd-notes"><li>We show the funders most likely to make an offer based on the data.</li><li>You choose which funders to submit to.</li><li>Funders may request additional information before making a decision.</li></ul>
               {eligible === 0 && <div className="dd-alert"><i>!</i><div><b>{d.matches.length ? "No eligible funders" : "No funder criteria recorded"}</b><span>{d.matches.length ? `None of the ${d.matches.length} funders in the Lenders tab is eligible on the recorded criteria. Consider closing the deal as lost.` : "Add funders to the Lenders tab to see matches."}</span></div>

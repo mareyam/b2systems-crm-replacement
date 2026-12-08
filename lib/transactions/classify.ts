@@ -23,6 +23,8 @@ const DEBIT_RULES: [RegExp, CategoryKey, string?][] = [
   [/GROCER|SAMS CLUB|SYSCO|US FOODS|\bPFG\b|FINTECH|DISTRIB|SUPPLY|BEVERAGE/i, "supplier"],
 ];
 const CREDIT_RULES: [RegExp, CategoryKey, string?][] = [
+  [/PAYMENTECH/i, "true_revenue"], // Chase prints card settlements as "Book Transfer"
+  [/HIGHLAND ?HILL|DIAMOND ADVANCE/i, "mca_funding", "Money from a funder. Excluded from revenue."],
   [/WIRE (TRANSFER )?(FROM|IN)\b|INCOMING WIRE|\bWIRE IN\b/i, "true_revenue", "Incoming wire. Counted as revenue like B2 does; confirm it is business income."],
   [/TRANSFER|\bXFER\b|\bTFR\b/i, "transfer", "Transfer in. Confirm it is not revenue."],
   [/OWNER (DEPOSIT|CONTRIB)|CAPITAL CONTRIB|MEMBER CONTRIB/i, "owner_contribution", "Owner contribution. Not business revenue."],
@@ -33,7 +35,15 @@ const CREDIT_RULES: [RegExp, CategoryKey, string?][] = [
   [/^(MOBILE |REMOTE |REGULAR |BRANCH |ATM |COUNTER )?DEPOSIT\b|CHECK DEPOSIT|DEPOSIT TO (CHECKING|SAVINGS)/i, "check_deposit", "Check/cash deposit, not a card settlement. Confirm it is business revenue."],
 ];
 
-export function suggest(description: string, amount: number): Suggestion {
+/** Money the business sends to or receives from itself, e.g. "Zelle payment from ACME GLASS". */
+function isOwnMoney(description: string, ownName: string) {
+  const words = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]+/g, " ").trim();
+  const name = words(ownName).replace(/ (LLC|INC|CORP|CO|LTD)$/, "");
+  return name.includes(" ") && new RegExp(`ZELLE PAYMENT (TO|FROM) ${name}\\b`).test(words(description));
+}
+
+export function suggest(description: string, amount: number, ownName = ""): Suggestion {
+  if (isOwnMoney(description, ownName)) return { key: "transfer", reviewFlag: "Payment between the business and itself. Not revenue or expense." };
   const rules = amount > 0 ? CREDIT_RULES : DEBIT_RULES;
   for (const [re, key, note] of rules) if (re.test(description)) return { key, reviewFlag: note ?? "" };
   if (amount > 0) return { key: "unclassified", reviewFlag: "Unrecognised credit. Confirm whether it is business revenue." };

@@ -1,6 +1,6 @@
 import type { DataStore } from "@/lib/data/store";
 import { requireSchema } from "@/lib/data/ready";
-import { randomId } from "@/lib/ids";
+import { randomId, stableId } from "@/lib/ids";
 import { hasPlaceholder, toHtml, validEmail } from "@/lib/outreach/template";
 import { audit } from "./audit";
 import { recordOutreachEmail } from "./emails";
@@ -67,6 +67,13 @@ export async function sendOutreach(repo: DataStore, ghl: Ghl, from: string, i: O
     // the email really went out: put the deal in the b2system pipeline (a problem here must not undo the send)
     if (merchantContact && "id" in merchantContact) await upsertDealOpportunity(repo, ghl, i.dealId, merchantContact.id).catch((e) => console.error("opportunity sync failed", e instanceof Error ? e.message : e));
     await recordOutreachEmail(repo, { ...row, status: "sent", ghl_conversation_id: sent.conversationId, ghl_message_id: sent.messageId, error: "" }, from).catch((e) => console.error("email record failed", e));
+    // remember the GoHighLevel ids on this lender submission (only empty cells are filled)
+    const subId = stableId("SUB", i.dealId, i.lenderKey), sub = await repo.get("Lender_Submissions", subId);
+    if (sub) {
+      const want: Record<string, string> = { ghl_funder_contact_id: (await repo.list("Merchants")).some((m) => m.ghl_contact_id === contact.id) ? "" : contact.id, ghl_merchant_contact_id: merchantContact && "id" in merchantContact ? merchantContact.id : "", ghl_opportunity_id: (await repo.get("Deals", i.dealId))?.ghl_opportunity_id ?? "", funder_email: to, email_sent_date: row.sent_at.slice(0, 10), submission_date: row.sent_at.slice(0, 10) };
+      const fill = Object.fromEntries(Object.entries(want).filter(([k, v]) => v && !sub[k]));
+      if (Object.keys(fill).length) await repo.update("Lender_Submissions", [{ id: subId, set: fill }]).catch((e) => console.error("submission ids not saved", e instanceof Error ? e.message : e));
+    }
     await audit(repo, i.actor, [{ merchant_id: deal.merchant_id, entity_type: "outreach", entity_id: row.outreach_id, action: "email sent", new_value: `${i.lenderName} <${to}>` }]);
     return { status: "sent" as const, outreachId: row.outreach_id, conversationId: sent.conversationId };
   } catch (e) {

@@ -113,7 +113,7 @@ async function processStatement(
       const mag = Math.abs(t.amount!), amount = mag === 0 ? 0 : t.direction === "credit" ? mag : -mag; // a $0.00 line (for example an ACH authorisation) is kept, with no sign
       const key = `${t.date}|${norm(t.description)}|${amount.toFixed(2)}`;
       const occurrence = (seen.get(key) ?? 0) + 1; seen.set(key, occurrence);
-      const s = suggest(t.description, amount);
+      const s = suggest(t.description, amount, x.account_holder ?? "");
       const flags = [s.reviewFlag, t.confidence !== "high" ? "Low extraction confidence: verify against the PDF." : "", t.page === null ? "Page number not determined." : ""].filter(Boolean);
       return {
         merchant_id: merchantId, tx_id: stableId("TX", statementId, key, String(occurrence)), statement_id: statementId, deal_id: dealId, account_id: accountId,

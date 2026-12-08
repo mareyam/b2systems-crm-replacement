@@ -6,10 +6,11 @@ import { openaiExtractor } from "./extract-openai";
 import { extractionProvider } from "@/lib/server/env";
 
 import { PROMPT } from "./prompt";
+import { completing } from "./complete";
 import type { Extractor } from "./types";
 export type { Extractor };
 
-const claudeExtractor: Extractor = async (pdf) => {
+const claudeExtractor: Extractor = async (pdf, _filename, focus) => {
   if (!process.env.ANTHROPIC_API_KEY) throw new AppError("ANTHROPIC_API_KEY is not configured, so PDFs cannot be extracted.", 503);
   const client = new Anthropic();
   const stream = client.beta.messages.stream({
@@ -21,7 +22,7 @@ const claudeExtractor: Extractor = async (pdf) => {
     output_config: { effort: "high", format: zodOutputFormat(ExtractionSchema) },
     messages: [{ role: "user", content: [
       { type: "document", source: { type: "base64", media_type: "application/pdf", data: pdf.toString("base64") } },
-      { type: "text", text: PROMPT },
+      { type: "text", text: focus ? `${PROMPT}\n${focus}` : PROMPT },
     ] }],
   });
   const msg = await stream.finalMessage();
@@ -32,6 +33,6 @@ const claudeExtractor: Extractor = async (pdf) => {
   catch { throw new AppError("The extraction response was not valid. Try reprocessing.", 502); }
 };
 
-/** Uses whichever provider is configured (see extractionProvider). */
-export const extractStatement: Extractor = (pdf, filename) =>
-  (extractionProvider().id === "openai" ? openaiExtractor : claudeExtractor)(pdf, filename);
+/** Uses whichever provider is configured (see extractionProvider). Long statements are completed page by page. */
+export const extractStatement: Extractor = completing((pdf, filename, focus) =>
+  (extractionProvider().id === "openai" ? openaiExtractor : claudeExtractor)(pdf, filename, focus));
