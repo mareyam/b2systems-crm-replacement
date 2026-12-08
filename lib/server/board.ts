@@ -5,10 +5,13 @@ import { contractState, type ContractEvent } from "@/lib/deals/contract";
 import { syncDealSubmissions } from "./ghl-submission";
 import type { Row } from "@/types";
 
-export const STAGES = ["funder", "replied", "merchant", "done"] as const;
-export type Stage = (typeof STAGES)[number];
+import { STAGE_NAMES, type Stage } from "@/lib/contracts-stages";
+import { syncPipeline } from "./pipeline";
+
+export type { Stage };
+export const STAGES = Object.keys(STAGE_NAMES) as Stage[];
 export interface Marks { sent: string; merchantSigned: string; funderSigned: string }
-const STATUS: Record<Stage, string> = { funder: "underwriting", replied: "underwriting", merchant: "request contract", done: "final & stips" };
+const STATUS: Record<Exclude<Stage, "funded" | "declined">, string> = { funder: "underwriting", replied: "underwriting", merchant: "request contract", done: "final & stips" };
 
 const marksOf = (s: Row): Marks => ({
   sent: s.merchant_contract_status && s.merchant_contract_status !== "Not Sent" ? s.merchant_contract_sent_at || s.updated_at || "" : s.contract_sent_at ?? "",
@@ -42,6 +45,14 @@ async function save(repo: DataStore, sub: Row, m: Marks, stage: Stage | "", note
 /** A person dragged a card. Nothing is sent to anyone. */
 export async function moveCard(repo: DataStore, sub: Row, stage: Stage, actor: string) {
   const now = new Date().toISOString(), old = marksOf(sub);
+  // funded and declined are history entries, so this board and the Submissions page always agree
+  const ended = (await repo.find("Submission_Events", { submission_id: sub.submission_id })).filter((e) => ["funded", "declined"].includes(e.kind) && e.kind !== stage && e.review_status !== "rejected");
+  if (ended.length) await repo.update("Submission_Events", [...new Set(ended.map((e) => e.event_id))].map((id) => ({ id, set: { review_status: "rejected" } })));
+  if (stage === "funded" || stage === "declined") {
+    await repo.create("Submission_Events", [{ event_id: randomId("EVT"), submission_id: sub.submission_id, deal_id: sub.deal_id, merchant_id: sub.merchant_id, event_date: now, kind: stage, note: "Moved by you", next_action: "", data_json: "{}", email_id: "", source: "manual", review_status: "confirmed", actor, created_at: now }]);
+    await repo.update("Lender_Submissions", [{ id: sub.submission_id, set: { board_note: "Moved by you", updated_at: now } }]);
+    return;
+  }
   const m: Marks = stage === "done" ? { sent: old.sent || now, merchantSigned: old.merchantSigned || now, funderSigned: old.funderSigned || now }
     : stage === "merchant" ? { sent: old.sent || now, merchantSigned: "", funderSigned: "" } : { sent: "", merchantSigned: "", funderSigned: "" };
   await save(repo, sub, m, stage, "Moved by you", actor);
@@ -71,7 +82,7 @@ export async function applyEmails(repo: DataStore) {
     if (sub) {
       const people = [(await repo.get("Merchants", sub.merchant_id))?.email, ...(await repo.find("Applicants", { merchant_id: sub.merchant_id })).map((a) => a.email)].filter(Boolean).map((a) => a!.toLowerCase());
       const m = fromEmail(marksOf(sub), e, people);
-      if (m) { await save(repo, sub, m, "", `Moved by the email "${e.subject}"`, "email-ai"); await syncDealSubmissions(repo, sub.deal_id); moved++; }
+      if (m) { await save(repo, sub, m, "", `Moved by the email "${e.subject}"`, "email-ai"); await syncDealSubmissions(repo, sub.deal_id); await syncPipeline(repo, sub.deal_id); moved++; }
       else if (sub.board_stage === "funder" && e.from_name !== e.merchant_name) await repo.update("Lender_Submissions", [{ id: sub.submission_id, set: { board_stage: "" } }]);
     }
     await repo.update("Emails", [{ id: e.email_id, set: { ai_applied: "yes" } }]).catch((err) => console.error("could not mark email", err instanceof Error ? err.message : err));

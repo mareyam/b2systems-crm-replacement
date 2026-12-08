@@ -6,6 +6,14 @@ export const PIPELINE = "b2system pipeline";
 /** The stages of the b2system pipeline, in order. */
 export const STAGES = ["Email Sent", "Contract Sent", "Contract Viewed", "Contract Signed", "Approved / Funded", "Declined"] as const;
 
+// the stages were renamed to match our board; the earlier names still work until GoHighLevel is renamed
+const EARLIER: Record<string, string> = { "Sent to funder": "Email Sent", "Funder replied": "Contract Viewed", "Sent to merchant": "Contract Sent", "Fully signed": "Contract Signed", "Amount funded": "Approved / Funded" };
+/** The id of a stage, by its new name or its earlier one. */
+export function stageId(stages: Record<string, string>, name: string): string | undefined {
+  const now = Object.entries(EARLIER).find(([, old]) => old === name)?.[0] ?? name;
+  return stages[now] ?? stages[EARLIER[now]];
+}
+
 /** "Merchant - $100,000": the name of the one opportunity of a funding deal. */
 export const opportunityName = (merchant: string, amount: number | null) => (amount ? `${merchant} - $${amount.toLocaleString("en-US")}` : merchant);
 
@@ -26,9 +34,9 @@ export async function upsertDealOpportunity(repo: DataStore, ghl: Ghl, dealId: s
   const onContact = await ghl.findOpportunity({ pipelineId: pipeline.id, contactId });
   const found = onContact.find((o) => !taken.has(o.id) && (o.name === name || o.name === (merchant?.legal_name ?? "")));
   if (found) { await refresh(found.id); await repo.update("Deals", [{ id: dealId, set: { ghl_opportunity_id: found.id } }]); return { id: found.id, created: false }; }
-  const stageId = pipeline.stages[STAGES[0]]; if (!stageId) return { skipped: `the stage "${STAGES[0]}" is missing in the pipeline` };
+  const first = stageId(pipeline.stages, STAGES[0]); if (!first) return { skipped: `the stage "${STAGES[0]}" is missing in the pipeline` };
   let id: string;
-  try { ({ id } = await ghl.createOpportunity({ pipelineId: pipeline.id, stageId, contactId, name, value })); }
+  try { ({ id } = await ghl.createOpportunity({ pipelineId: pipeline.id, stageId: first, contactId, name, value })); }
   catch (e) {
     // this account allows one opportunity per contact: use the contact's own one if no other deal holds it, and leave its details alone
     const free = onContact.find((o) => !taken.has(o.id));

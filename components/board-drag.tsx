@@ -2,9 +2,10 @@
 import { useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { api, useAction } from "./client";
+import { STAGE_NAMES as NAMES, type Stage } from "@/lib/contracts-stages";
 
-const NAMES = { funder: "Sent to funder", replied: "Funder replied", merchant: "Sent to merchant", done: "Fully signed" } as const;
-type Stage = keyof typeof NAMES;
+const ASK: Partial<Record<Stage, string>> = { done: "Mark both the merchant and the funder as signed?", funded: "Mark this deal as funded?", declined: "Mark this deal as declined by the funder?" };
+
 const TYPE = "text/card";
 export interface Column { key: Stage; title: string; hint: string; cards: { id: string; body: ReactNode }[] }
 
@@ -13,7 +14,7 @@ export function Board({ columns }: { columns: Column[] }) {
   const { run, error } = useAction(), router = useRouter(), [, startTransition] = useTransition();
   const [moving, setMoving] = useState<{ id: string; to: Stage } | null>(null), [over, setOver] = useState("");
   const move = async (id: string, from: Stage, to: Stage) => {
-    if (moving || from === to || (to === "done" && !confirm("Mark both the merchant and the funder as signed?"))) return;
+    if (moving || from === to || (ASK[to] && !confirm(ASK[to]))) return;
     setMoving({ id, to });
     const ok = await run(() => api("/api/contracts/move", "POST", { submissionId: id, stage: to }));
     // the loader stays until the fresh data is on screen

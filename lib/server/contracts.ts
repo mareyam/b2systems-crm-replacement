@@ -5,7 +5,7 @@ import { audit } from "./audit";
 import { AppError, notFound } from "./errors";
 import type { Ghl } from "./ghl";
 import { syncMerchantContact } from "./ghl-contact";
-import { PIPELINE, upsertDealOpportunity } from "./ghl-opportunity";
+import { PIPELINE, stageId, upsertDealOpportunity } from "./ghl-opportunity";
 import type { Row } from "@/types";
 
 /** The existing GoHighLevel template and the user who sends it. Both can be overridden in the server settings. */
@@ -33,7 +33,7 @@ const inFlight = new Set<string>();
 /** Which stage of the b2system pipeline a submission's two contracts put the deal in. */
 const stageFor = (funder: string, merchant: string) => (funder === "Signed" && merchant === "Signed" ? "Contract Signed" : [funder, merchant].includes("Viewed") ? "Contract Viewed" : "Contract Sent");
 async function moveStage(repo: DataStore, ghl: Ghl, dealId: string, stage: string) {
-  const deal = await repo.get("Deals", dealId), pipeline = await ghl.pipeline(PIPELINE), id = pipeline?.stages[stage];
+  const deal = await repo.get("Deals", dealId), pipeline = await ghl.pipeline(PIPELINE), id = pipeline && stageId(pipeline.stages, stage === "Contract Viewed" ? "Contract Sent" : stage);
   if (deal?.ghl_opportunity_id && id) await ghl.moveOpportunity(deal.ghl_opportunity_id, id);
 }
 

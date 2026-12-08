@@ -1,3 +1,5 @@
+import { after } from "next/server";
+import { syncPipeline } from "@/lib/server/pipeline";
 import { handle, actorOf } from "@/lib/server/api";
 import { repo } from "@/lib/server/context";
 import { requireSchema } from "@/lib/data/ready";
@@ -24,5 +26,6 @@ export const POST = handle(async (req, ctx: { params: Promise<{ id: string }> })
     await r.create("Submission_Events", [{ event_id: randomId("EVT"), submission_id: id, deal_id: sub.deal_id, merchant_id: sub.merchant_id, event_date: now, kind: body.kind, note, next_action: next, data_json: JSON.stringify(values), email_id: "", source: "manual", review_status: "confirmed", actor, created_at: now }]);
   }
   await audit(r, actor, [{ merchant_id: sub.merchant_id, entity_type: "submission", entity_id: id, action: body.event_id ? body.review : "update added", new_value: body.event_id || body.kind }]);
+  after(() => syncPipeline(r, sub.deal_id));
   return { ok: true };
 });
