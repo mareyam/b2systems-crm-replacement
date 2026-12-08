@@ -35,7 +35,7 @@ const Drop = ({ title, hint, busy, onFiles, multiple = true }: { title: string; 
 
 function FileList({ items, set, setItems, busy, locked }: { items: Item[]; set: (i: number, p: Partial<Item>) => void; setItems: (f: (l: Item[]) => Item[]) => void; busy: boolean; locked: boolean }) {
   if (!items.length) return null;
-  return <ul className="sp-list">{items.map((it, i) => <li key={i} className={it.state}><div><b>{it.file.name}</b><small>{(it.file.size / 1048576).toFixed(1)} MB{it.msg ? ` · ${it.msg}` : ""}</small></div>
+  return <ul className="sp-list">{items.map((it, i) => <li key={i} className={it.state}>{it.state === "working" ? <i className="spin" /> : it.state === "done" ? <i className="sp-mark ok">✓</i> : it.state === "failed" ? <i className="sp-mark no">!</i> : null}<div><b>{it.file.name}</b><small>{(it.file.size / 1048576).toFixed(1)} MB{it.msg ? ` · ${it.msg}` : busy ? " · Waiting" : ""}</small></div>
     <select value={it.kind} disabled={busy || locked} onChange={(e) => set(i, { kind: e.target.value as Kind })} aria-label="File type"><option value="statement">Bank statement</option><option value="application">Application</option></select>
     {!busy && !locked && <button aria-label="Remove" onClick={() => setItems((l) => l.filter((_, j) => j !== i))}>✕</button>}</li>)}</ul>;
 }
@@ -53,6 +53,14 @@ function useItems() {
 
 type Done = { dealId: string; name: string; status: string; note: string };
 const DoneBox = ({ d, onClose }: { d: Done; onClose: () => void }) => <div className="sp-ok"><b>Deal submitted</b><span>{d.name} · status {d.status}</span>{d.note && <span>{d.note}</span>}<Link href={`/deals/${d.dealId}`} onClick={onClose}>View deal ›</Link></div>;
+
+/** Always-visible progress above the buttons while the deal is being sent. */
+function Progress({ items }: { items: Item[] }) {
+  const at = items.findIndex((x) => x.state === "working"), done = items.filter((x) => x.state === "done" || x.state === "failed").length;
+  const text = at >= 0 ? `Reading file ${at + 1} of ${items.length}: ${items[at].file.name}` : done === items.length ? "Finishing up…" : "Saving merchant details…";
+  return <div className="sp-prog" role="status"><div><i className="spin" /><span><b>{text}</b><small>This can take a few minutes. Keep this window open.</small></span></div>
+    <progress value={done} max={items.length} /></div>;
+}
 
 /* ---------------- Form tab ---------------- */
 interface Ap { first_name: string; last_name: string; email: string; phone: string; role: string; dob: string; own: string; credit: string; tax: string; street: string; city: string; state: string; zip: string; country: string; open: boolean }
@@ -74,7 +82,7 @@ function FormTab({ onClose, refresh }: { onClose: () => void; refresh: () => voi
     aps.forEach((a, i) => { for (const [k, v] of [["First name", a.first_name], ["Last name", a.last_name], ["Date of birth", a.dob], ["Ownership %", a.own], ["Credit score", a.credit], ["Personal tax ID", a.tax], ["Street address", a.street], ["City", a.city], ["State", a.state], ["ZIP code", a.zip]] as const) if (!v.trim()) miss.push(`Applicant ${i + 1}: ${k}`); });
     if (!items.some((x) => x.kind === "statement")) miss.push("Bank statements");
     if (miss.length) { setErr(`Required: ${miss.slice(0, 6).join(", ")}${miss.length > 6 ? ` and ${miss.length - 6} more` : ""}.`); return; }
-    setBusy(true); setErr("");
+    setBusy(true); setErr(""); setItems((l) => l.map((x) => ({ ...x, state: "ready", msg: "" })));
     try {
       const { deal_id } = await api<{ deal_id: string }>("/api/submit-deal/form", "POST", {
         legal_name: m.legal, trade_name: m.trade, entity_type: m.entity, incorporation_date: m.inc, industry: m.industry, tax_id_last4: last4(m.tax), phone: m.phone, email: m.email, website: m.website,
@@ -118,7 +126,7 @@ function FormTab({ onClose, refresh }: { onClose: () => void; refresh: () => voi
         <Field label="ZIP Code" req><input {...A(i, "zip")} /></Field><Field label="Country" req><select {...A(i, "country")}><option>United States</option><option>Canada</option></select></Field></div>}</div>)}
     <p className="sp-fine">Only the last four digits of tax IDs are kept. The full number is never sent or saved.</p>
     {err && <p className="sp-err">{err}</p>}{done && <DoneBox d={done} onClose={onClose} />}
-    <div className="sp-foot"><button className="sp-close" onClick={onClose} disabled={busy}>Close</button>{!done && <button className="sp-sub" onClick={submit} disabled={busy}>{busy ? "Submitting…" : "Submit"}</button>}</div></>;
+    <div className="sp-foot">{busy && <Progress items={items} />}<button className="sp-close" onClick={onClose} disabled={busy}>Close</button>{!done && <button className="sp-sub" onClick={submit} disabled={busy}>{busy ? <><i className="spin" /> Submitting…</> : "Submit"}</button>}</div></>;
 }
 
 /** Slide-over for "Submit deal": one form, bank statements first. */
