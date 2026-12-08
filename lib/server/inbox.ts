@@ -76,11 +76,14 @@ async function readConversations(repo: DataStore): Promise<Mail[]> {
   return out;
 }
 
+/** Every address that means "us" (info@ and maryam@ are the same): INBOX_EMAIL may list several, separated by commas. */
+const ownAddresses = () => `${process.env.INBOX_EMAIL ?? ""},${process.env.GHL_SENDER_EMAIL ?? ""}`.split(",").map((a) => a.trim()).filter(Boolean);
+
 let running: Promise<number> | null = null, lastRun = 0;
 /** One check at a time, not more than once a minute. */
 export function syncInboxOnce(repo: DataStore): Promise<number> {
   if (running) return running;
   if (!inboxConfigured() || Date.now() - lastRun < 60_000) return Promise.resolve(0);
-  running = readConversations(repo).then((m) => saveMails(repo, m, [process.env.INBOX_EMAIL ?? "", process.env.GHL_SENDER_EMAIL ?? ""].filter(Boolean))).finally(() => { running = null; lastRun = Date.now(); });
+  running = readConversations(repo).then((m) => saveMails(repo, m, ownAddresses())).finally(() => { running = null; lastRun = Date.now(); });
   return running;
 }
