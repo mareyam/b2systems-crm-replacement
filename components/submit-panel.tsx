@@ -67,6 +67,7 @@ function FormTab({ onClose, refresh }: { onClose: () => void; refresh: () => voi
   const M = (k: keyof typeof m) => ({ value: m[k] as string, onChange: (e: { target: { value: string } }) => setM({ ...m, [k]: e.target.value }) });
   const A = (i: number, k: keyof Ap) => ({ value: aps[i][k] as string, onChange: (e: { target: { value: string } }) => setAps((l) => l.map((x, j) => (j === i ? { ...x, [k]: e.target.value } : x))) });
   const stateOpts = <><option value="">State/region</option>{US_STATES.map(([c, n]) => <option key={c} value={c}>{n}</option>)}</>;
+  const [sender, setSender] = useState(() => { try { return localStorage.getItem("em-name") ?? ""; } catch { return ""; } });
   async function submit() {
     const miss: string[] = [];
     for (const [k, v] of [["Trade name", m.trade], ["Legal name", m.legal], ["Type of entity", m.entity], ["Incorporation date", m.inc], ["Industry", m.industry], ["Business tax ID", m.tax], ["Street address", m.street], ["City", m.city], ["State", m.state], ["ZIP code", m.zip], ["Home based", m.home]] as const) if (!v.trim()) miss.push(k);
@@ -85,12 +86,15 @@ function FormTab({ onClose, refresh }: { onClose: () => void; refresh: () => voi
     } catch (e) { setErr(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
   }
   return <>
+    <div className="sp-fund"><b>Funding request</b><small>These fill in the email to funders. You can still change them there.</small>
+      <div><label><span>Your name</span><input value={sender} onChange={(e) => { setSender(e.target.value); try { localStorage.setItem("em-name", e.target.value); } catch { /* ignore */ } }} placeholder="Maryam" /></label>
+        <label><span>Amount requested</span><input {...M("amount")} placeholder="$150,000" inputMode="decimal" /></label>
+        <label className="wide"><span>Use of funds</span><input {...M("purpose")} placeholder="Equipment, payroll, inventory..." /></label></div></div>
     <Sect>BANK STATEMENTS</Sect>
     <Drop title="Upload bank statements" hint="Upload one or more bank statement PDFs covering at least 3 consecutive months." busy={busy} onFiles={(f) => add(f)} />
     <FileList items={items} set={set} setItems={setItems} busy={busy} locked={!!done} />
     <Sect>MERCHANT</Sect>
     <div className="fg">
-      <Field label="Amount requested"><input placeholder="$150,000" {...M("amount")} /></Field><Field label="Use of funds"><input placeholder="Equipment, payroll, inventory..." {...M("purpose")} /></Field>
       <Field label="Trade name (DBA)" req wide><input {...M("trade")} /></Field><Field label="Legal name" req wide><input {...M("legal")} /></Field>
       <Field label="Type of entity" req><select {...M("entity")}><option value="" />{ENTITY_TYPES.map((x) => <option key={x}>{x}</option>)}</select></Field>
       <Field label="Incorporation date" req><input type="date" {...M("inc")} /></Field>
