@@ -3,6 +3,7 @@ import { stableId } from "@/lib/ids";
 import { toHtml } from "@/lib/outreach/template";
 import { oneAtATime, replyOnly } from "./emails";
 import { applyEmails } from "./board";
+import { readDecisions } from "./decisions";
 import { dropCopies, labelEmails, openaiReader, type Reader } from "./email-ai";
 
 /** Reads funder and merchant emails (including ones that CC us) from GoHighLevel conversations. Only emails that belong to one of our submissions are saved; the rest are ignored. */
@@ -40,24 +41,40 @@ async function candidates(repo: DataStore): Promise<Candidate[]> {
   });
 }
 
+const bare = (v: string) => v.replace(/^\s*((re|fwd?):\s*)+/i, "").trim().toLowerCase();
+export function threadOf(mail: Mail, list: Candidate[], saved: Record<string, string>[]): Candidate | null {
+  const to = [...mail.to, ...mail.cc].map(low);
+  const fit = list.filter((c) => [...c.funderEmails, ...c.merchantEmails].some((a) => to.includes(low(a)))
+    && saved.some((e) => e.submission_id === c.submission_id && bare(e.subject) === bare(mail.subject) && Date.parse(mail.date) >= Date.parse(e.email_date)));
+  return fit.length === 1 ? fit[0] : null;
+}
+
 export async function saveMails(repo: DataStore, mails: Mail[], ownAddresses: string[], read?: Reader) {
   const list = await candidates(repo), own = ownAddresses.map(low);
-  const known = new Set((await repo.list("Emails")).map((e) => e.provider_message_id));
+  const saved = await repo.list("Emails"), sent = saved.filter((e) => e.direction === "sent");
+  const known = new Set(saved.map((e) => e.provider_message_id));
   let added = 0;
   for (const mail of mails) {
     if (known.has(mail.id)) continue;
-    if (own.includes(low(mail.from))) continue;
-    let c = matchEmail(mail, list, own);
+    // our own emails are kept too, unless the app already saved them when it sent them
+    const ours = own.includes(low(mail.from));
+    if (ours && sent.some((e) => e.subject === mail.subject && mail.to.map(low).includes(low(e.to_email)) && Math.abs(Date.parse(e.email_date) - Date.parse(mail.date)) < 10 * 60_000)) continue;
+    // Ours are only kept when they continue a thread already saved for that funder or merchant: same subject, same person,
+    // and after the submission started. A name in the text is not enough (marketing mail carries names too).
+    let c = ours ? threadOf(mail, list, saved) : matchEmail(mail, list, own);
     // the rules could not tell: let the AI choose, only among submissions of the people on this email
-    const near = c || !read || unplaced.has(mail.id) ? [] : involved(mail, list, own);
+    const near = ours || c || !read || unplaced.has(mail.id) ? [] : involved(mail, list, own);
     if (near.length) {
       const picked = await read!(mail, near).catch((e) => { console.error("AI email reading failed", e instanceof Error ? e.message : e); return null; });
       c = near.find((x) => x.submission_id === picked?.submission_id) ?? null;
       if (picked && !c) unplaced.add(mail.id);
     }
     if (!c) continue;
+    // mail written before we first sent this submission belongs to something older
+    const first = sent.filter((e) => e.submission_id === c!.submission_id).map((e) => Date.parse(e.email_date)).sort((a, b) => a - b)[0];
+    if (first && Date.parse(mail.date) < first) continue;
     const now = new Date().toISOString(), text = [mail.text.trim().slice(0, 20000), mail.files.length ? `Attached: ${mail.files.join(", ")}` : ""].filter(Boolean).join("\n\n");
-    const n = await repo.create("Emails", [{ email_id: stableId("EML", "in", mail.id), thread_id: mail.conversation || `cc-${c.submission_id}`, direction: "received", status: "received", from_name: c.merchantEmails.map(low).includes(low(mail.from)) ? c.merchant_name : c.lender_name, from_email: mail.from, to_name: "", to_email: mail.to.join(", "), cc: mail.cc.join(", "), bcc: "", subject: mail.subject, body_text: text, body_html: toHtml(text),
+    const n = await repo.create("Emails", [{ email_id: stableId("EML", "in", mail.id), thread_id: mail.conversation || `cc-${c.submission_id}`, direction: ours ? "sent" : "received", status: ours ? "sent" : "received", from_name: ours ? "" : c.merchantEmails.map(low).includes(low(mail.from)) ? c.merchant_name : c.lender_name, from_email: mail.from, to_name: "", to_email: mail.to.join(", "), cc: mail.cc.join(", "), bcc: "", subject: mail.subject, body_text: text, body_html: toHtml(text),
       email_date: mail.date, merchant_id: c.merchant_id, merchant_name: c.merchant_name, lender_key: c.lender_key, lender_name: c.lender_name, deal_id: c.deal_id, deal_name: `${c.merchant_name} · ${c.deal_id}`, submission_id: c.submission_id,
       provider: "ghl", provider_message_id: mail.id, provider_conversation_id: mail.conversation ?? "", in_reply_to: "", error: "", created_by: "ghl-conversation", created_at: now, updated_at: now }]);
     added += n;
@@ -84,7 +101,7 @@ async function readConversations(repo: DataStore): Promise<Mail[]> {
       for (const id of new Set<string>(messages.flatMap((m: { meta?: { email?: { messageIds?: string[] } } }) => m.meta?.email?.messageIds ?? []))) {
         if (known.has(id)) continue;
         const d = await get(`/conversations/messages/email/${id}`), m = d.emailMessage ?? d;
-        if (m?.direction !== "inbound") continue;
+        if (m?.direction !== "inbound" && m?.direction !== "outbound") continue;
         out.push({ id: String(m.id ?? id), from: all(m.from)[0] ?? "", to: all(m.to), cc: all(m.cc), subject: String(m.subject ?? ""), text: replyOnly(String(m.body ?? "")), conversation: String(c.id), date: String(m.dateAdded ?? ""), files: all([]).concat((m.attachments ?? []).map((a: unknown) => String(typeof a === "string" ? a : (a as { name?: string }).name ?? "file").split("/").pop()!)) });
       }
     }
@@ -103,7 +120,7 @@ export function syncInboxOnce(repo: DataStore): Promise<number> {
   running = oneAtATime(() => readConversations(repo).then(async (m) => {
     const read = process.env.OPENAI_API_KEY ? openaiReader : undefined, added = await saveMails(repo, m, ownAddresses(), read);
     await dropCopies(repo);
-    if (read) { await labelEmails(repo, read); await applyEmails(repo); }
+    if (read) { await labelEmails(repo, read); await applyEmails(repo); await readDecisions(repo); }
     return added;
   })).finally(() => { running = null; lastRun = Date.now(); });
   return running;

@@ -19,3 +19,15 @@ describe("CC inbox", () => {
     expect(saved[0].body_text).toContain("Attached: contract.pdf");
   });
 });
+
+describe("our own emails", () => {
+  it("are kept only when they continue a saved thread", async () => {
+    const { threadOf } = await import("@/lib/server/inbox");
+    const list = [{ submission_id: "S", funderEmails: ["f@x.com"], merchantEmails: [] }] as never;
+    const saved = [{ submission_id: "S", subject: "Funding request: Shop", email_date: "2026-12-01" }];
+    const mail = { to: ["f@x.com"], cc: [], subject: "Re: Funding request: Shop", date: "2026-12-02" } as never;
+    expect(threadOf(mail, list, saved)).not.toBeNull();
+    expect(threadOf({ ...(mail as object), subject: "Meeting confirmation" } as never, list, saved)).toBeNull();
+    expect(threadOf({ ...(mail as object), date: "2026-06-01" } as never, list, saved)).toBeNull();
+  });
+});

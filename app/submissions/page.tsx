@@ -1,37 +1,44 @@
 import Link from "next/link";
-import { SUBMISSIONS, readSubmissions } from "@/lib/server/submissions-sheet";
+import { after } from "next/server";
+import { repo } from "@/lib/server/context";
+import { ghlClient, ghlConfigured } from "@/lib/server/ghl";
+import { syncRepliesOnce } from "@/lib/server/emails";
+import { syncInboxOnce } from "@/lib/server/inbox";
+import { AutoRefresh } from "@/components/auto-refresh";
+import { board, stats } from "@/lib/server/submissions";
+import { STATUSES, amount } from "@/lib/submissions/model";
+import "./submissions.css";
 
 export const dynamic = "force-dynamic";
+const usd = (n: number | null | undefined) => (n === null || n === undefined ? "—" : `$${Math.round(n).toLocaleString("en-US")}`);
+const val = (v?: string) => (amount(v) ? usd(amount(v)) : v || "");
 
-/** The submissions spreadsheet shown in the app, with its own colours and links. Read only. */
-export default async function Submissions({ searchParams }: { searchParams: Promise<{ tab?: string; q?: string }> }) {
-  const { tab: gid = SUBMISSIONS.november, q = "" } = await searchParams;
-  const url = `https://docs.google.com/spreadsheets/d/${SUBMISSIONS.id}/edit#gid=${encodeURIComponent(gid)}`;
-  const data = await readSubmissions(gid).catch((e: Error) => ({ error: e.message }));
-  const head = <div className="dash-head"><h1>Submissions</h1><a className="sm-open" href={url} target="_blank" rel="noreferrer">Open in Google Sheets</a></div>;
-  if ("error" in data) return <div className="dash">{head}<div className="sm-msg"><b>The app cannot open this sheet yet.</b><p>In Google Sheets, press <b>Share</b> and add the Google account the app uses (Viewer is enough). Then reload this page.</p><small>{data.error}</small></div></div>;
-
-  // the column titles are the row that starts with "DATE"; anything above it is the month's summary line
-  const at = Math.max(0, data.rows.findIndex((r) => /^date:?$/i.test(r[0]?.text.trim() ?? "")));
-  const titles = data.rows[at] ?? [], body = data.rows.slice(at + 1);
-  const summary = data.rows.slice(0, at).flat().map((c) => c.text.trim()).filter(Boolean).join(" · ");
-  // one deal is several rows, starting at the row with a date; only the first 20 deals are shown
-  const deals: (typeof body)[] = [];
-  for (const r of body) if (!deals.length || /^\d{1,2}[-/]\d{1,2}/.test(r[0]?.text.trim() ?? "")) deals.push([r]); else deals[deals.length - 1].push(r);
-  const found = q ? deals.filter((d) => d.some((r) => r.some((c) => c.text.toLowerCase().includes(q.toLowerCase())))) : deals;
-  const shown = found.slice(0, 20), rows = shown.flat();
-  // empty columns are not shown, nor are columns with no title that hold only a stray note or two (under 5% of the rows)
-  const cols = titles.map((_, i) => i).filter((i) => rows.filter((r) => r[i]?.text.trim()).length > (titles[i].text.trim() ? 0 : rows.length * 0.05));
-  return <div className="dash">{head}
-    <div className="sm-bar">
-      <nav className="sm-tabs">{data.tabs.map((t) => <Link key={t.id} href={`/submissions?tab=${t.id}`} className={t.id === data.tab?.id ? "on" : ""}>{t.title}</Link>)}</nav>
-      <form action="/submissions"><input type="hidden" name="tab" value={data.tab?.id ?? ""} /><input name="q" defaultValue={q} placeholder="Search…" className="input" /></form>
-    </div>
-    {summary && <p className="sm-sum">{summary}</p>}
-    <div className="sm-wrap"><table className="sm-t">
-      <thead><tr>{cols.map((i) => <th key={i} style={{ background: titles[i].bg, color: titles[i].fg }}>{titles[i].text}</th>)}</tr></thead>
-      <tbody>{rows.map((r, i) => <tr key={i}>{cols.map((j) => [r[j], j] as const).map(([c, j]) => <td key={j} title={c.text} style={{ background: c.bg, color: c.fg, fontWeight: c.bold ? 600 : undefined }}>{c.link ? <a href={c.link} target="_blank" rel="noreferrer">{c.text || "Link"}</a> : c.text}</td>)}</tr>)}</tbody>
-    </table></div>
-    <p className="fm-s">Showing {shown.length} of {found.length} deals · read only</p>
+export default async function Submissions({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
+  const f = await searchParams;
+  after(async () => {
+    if (ghlConfigured()) await syncRepliesOnce(repo(), ghlClient()).catch((e) => console.error("reply sync failed", e instanceof Error ? e.message : e));
+    await syncInboxOnce(repo()).catch((e) => console.error("inbox sync failed", e instanceof Error ? e.message : e));
+  });
+  const { rows } = await board(repo());
+  const shown = rows.filter((r) => (!f.month || r.date.startsWith(f.month)) && (!f.from || r.date >= f.from) && (!f.to || r.date <= f.to) && (!f.lender || r.funder === f.lender) && (!f.status || (r.sum?.status ?? "Not sent") === f.status));
+  const s = stats(shown), lenders = [...new Set(rows.map((r) => r.funder).filter(Boolean))].sort(), review = shown.reduce((a, r) => a + (r.sum?.review.length ?? 0), 0);
+  const tiles: [string, string | number][] = [["Deals", s.deals], ["Submissions", s.submissions], ["Pending", s.pending], ["Approved", s.approved], ["Declined", s.declined], ["Approved amount", usd(s.approvedAmount)], ["Funded amount", usd(s.fundedAmount)], ["Monthly revenue", usd(s.revenue)], ["Approval rate", s.approvalRate === null ? "—" : `${s.approvalRate}%`], ["Funding conversion", s.conversion === null ? "—" : `${s.conversion}%`]];
+  return <div className="sb"><AutoRefresh />
+    <div className="sb-head"><h1>Submissions</h1><Link href="/submissions/sheet">Old Google Sheet view</Link></div>
+    <div className="sb-tiles">{tiles.map(([k, v]) => <div key={k}><small>{k}</small><b>{v}</b></div>)}</div>
+    <form className="sb-filter" action="/submissions">
+      <input type="month" name="month" defaultValue={f.month} aria-label="Month" /><input type="date" name="from" defaultValue={f.from} aria-label="From" /><input type="date" name="to" defaultValue={f.to} aria-label="To" />
+      <select name="lender" defaultValue={f.lender ?? ""} aria-label="Lender"><option value="">All lenders</option>{lenders.map((l) => <option key={l}>{l}</option>)}</select>
+      <select name="status" defaultValue={f.status ?? ""} aria-label="Status"><option value="">All statuses</option>{STATUSES.map((x) => <option key={x}>{x}</option>)}</select>
+      <button>Filter</button><Link href="/submissions">Clear</Link></form>
+    {review > 0 && <p>{review} update(s) need your review. Open the deal to confirm or reject.</p>}
+    <div className="sb-scroll"><table><thead><tr>{["Date", "Merchant / Deal", "Funder", "Approved", "Declined", "Status", "Funded", "Monthly revenue"].map((h) => <th key={h}>{h}</th>)}</tr></thead>
+      <tbody>{shown.length ? shown.map((r) => <tr key={r.submission_id || r.deal_id}><td>{r.date}</td><td><Link href={`/submissions/${encodeURIComponent(r.deal_id)}`}>{r.merchant}</Link></td><td>{r.funder || "—"}</td>
+        <td>{r.sum?.approved ? [val(r.sum.values.offer_amount) || "Yes", r.sum.values.factor_rate, r.sum.values.term, [r.sum.values.payment, r.sum.values.frequency].filter(Boolean).join(" ")].filter(Boolean).join(" · ") : "—"}</td>
+        <td>{r.sum?.declined ? r.sum.values.decline_reason || "No reason given" : "—"}</td>
+        <td>{r.sum?.status ?? "Not sent"}{r.sum?.review.length ? <small> · needs review</small> : null}</td>
+        <td>{r.sum?.funded ? val(r.sum.values.funded_amount) || "Yes" : "—"}</td><td>{usd(r.revenue)}</td></tr>) : <tr><td colSpan={8} className="dim">Nothing matches.</td></tr>}</tbody></table></div>
+    {([["Lender performance", s.lenders], ["Monthly submissions and funding", s.months]] as const).map(([title, list]) => <section key={title}><h2>{title}</h2><div className="sb-scroll"><table><thead><tr>{["", "Submitted", "Approved", "Declined", "Funded amount"].map((h) => <th key={h}>{h}</th>)}</tr></thead>
+      <tbody>{list.length ? list.map((x) => <tr key={x.key}><td>{x.key}</td><td>{x.sent}</td><td>{x.approved}</td><td>{x.declined}</td><td>{usd(x.funded)}</td></tr>) : <tr><td colSpan={5} className="dim">No submissions yet.</td></tr>}</tbody></table></div></section>)}
   </div>;
 }

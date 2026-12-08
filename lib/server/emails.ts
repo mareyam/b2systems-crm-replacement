@@ -72,6 +72,7 @@ export async function syncReplies(repo: DataStore, ghl: { inboundEmails(c: strin
     // the merchant can write in the same conversation, so the name follows the sender's address
     const mine = [merchant?.email, ...(await repo.find("Applicants", { merchant_id: o.merchant_id })).map((a) => a.email)].filter(Boolean).map((a) => a!.toLowerCase());
     for (const m of await ghl.inboundEmails(conv)) {
+      if (o.sent_at && Date.parse(m.date) < Date.parse(o.sent_at)) continue; // older than what we sent
       const byMerchant = mine.some((a) => m.from.toLowerCase().includes(a));
       const now = new Date().toISOString(), text = replyOnly(m.html);
       const n = await repo.create("Emails", [{ email_id: stableId("EML", "in", m.id), thread_id: conv, direction: "received", status: "received", from_name: byMerchant ? merchant?.legal_name ?? "" : o.lender_name, from_email: m.from, to_name: "", to_email: m.to, cc: "", bcc: "", subject: m.subject, body_text: text, body_html: toHtml(text),
