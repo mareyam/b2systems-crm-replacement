@@ -27,6 +27,22 @@ export const openaiReader: Reader = async (mail, list) => {
   return Answer.parse(r.output_parsed);
 };
 
+/**
+ * Two servers (the live site and a local one) can save the same message at the same moment. Keeps one row per email:
+ * the one that was already read, else the one that has the CC line.
+ */
+export async function dropCopies(repo: DataStore) {
+  const byId = new Map<string, Record<string, string>[]>();
+  for (const e of await repo.list("Emails")) byId.set(e.email_id, [...(byId.get(e.email_id) ?? []), e]);
+  let removed = 0;
+  for (const [email_id, rows] of byId) {
+    if (rows.length < 2) continue;
+    const keep = [...rows].sort((a, b) => Number(!!b.ai_type) - Number(!!a.ai_type) || Number(!!b.cc) - Number(!!a.cc))[0];
+    for (const created_at of new Set(rows.map((r) => r.created_at))) if (created_at !== keep.created_at) removed += await repo.removeWhere("Emails", { email_id, created_at });
+  }
+  return removed;
+}
+
 /** Marks received emails that have no AI reading yet. A failure leaves them unmarked, to be tried next time. Never changes a deal's status. */
 export async function labelEmails(repo: DataStore, read: Reader = openaiReader, limit = 10) {
   const all = await repo.list("Emails"), copies = (id: string) => all.filter((e) => e.email_id === id).length;
