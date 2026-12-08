@@ -19,8 +19,8 @@ export async function board(repo: DataStore) {
     const merchant = merchants.find((m) => m.merchant_id === deal.merchant_id);
     const money = await financials(repo, deal.deal_id);
     const own = [...new Map(subs.filter((s) => s.deal_id === deal.deal_id).map((s) => [s.submission_id, s])).values()];
-    const info = { dba: merchant?.trade_name ?? "", owner: merchant?.owner ?? "", email: merchant?.email ?? "", phone: merchant?.phone ?? "", address: [merchant?.address, merchant?.city, merchant?.state, merchant?.zip].filter(Boolean).join(", "),
-      industry: merchant?.industry ?? "", months: merchant?.time_in_business_months ?? "", credit: merchant?.credit_score ?? "", requested: deal.requested_amount ?? "", use: deal.use_of_funds ?? "", source: deal.source_ref ?? "",
+    const info = { owner: merchant?.owner ?? "", email: merchant?.email ?? "", phone: merchant?.phone ?? "",
+      months: merchant?.time_in_business_months ?? "", credit: merchant?.credit_score ?? "", requested: deal.requested_amount ?? "", use: deal.use_of_funds ?? "", source: deal.source_ref ?? "",
       files: [...new Map(statements.filter((s) => s.deal_id === deal.deal_id).map((s) => [s.statement_id, { name: s.pdf_filename, link: s.drive_link }])).values()] };
     const base = { deal_id: deal.deal_id, merchant: merchant?.legal_name || deal.deal_id, revenue: money?.revenue ?? null, info };
     if (!own.length) rows.push({ ...base, submission_id: "", funder: "", date: (deal.created_at ?? "").slice(0, 10), last: "", note: "", sum: null });

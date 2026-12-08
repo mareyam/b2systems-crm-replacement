@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { api, useAction } from "./client";
-import { KINDS } from "@/lib/submissions/model";
+import { KINDS, amount } from "@/lib/submissions/model";
 
 const FIELDS = [["offer_amount", "Offer amount"], ["factor_rate", "Factor rate"], ["term", "Term"], ["frequency", "Daily or weekly"], ["payment", "Payment"], ["funded_amount", "Funded amount"], ["decline_reason", "Decline reason"]] as const;
 
@@ -21,4 +21,13 @@ export function Review({ submissionId, eventId }: { submissionId: string; eventI
   const { run, error, busy } = useAction(), router = useRouter();
   const set = async (review: string) => { if (await run(() => api(`/api/submissions/${encodeURIComponent(submissionId)}/update`, "POST", { event_id: eventId, review }))) router.refresh(); };
   return <span className="sb-rev"><b>Needs review</b><button disabled={busy} onClick={() => set("confirmed")}>Confirm</button><button disabled={busy} onClick={() => set("rejected")}>Reject</button>{error && <small className="sb-err">{error}</small>}</span>;
+}
+
+/** The funded amount, typed straight into the Submissions table. Saving it marks the submission Funded. */
+export function FundedAmount({ submissionId, value }: { submissionId: string; value: string }) {
+  const { run, error, busy } = useAction(), router = useRouter(), [open, setOpen] = useState(false), [text, setText] = useState("");
+  if (!open) return <>{value && <b>{value} </b>}<button type="button" onClick={() => setOpen(true)}>{value ? "Edit" : "Add amount"}</button></>;
+  return <form className="sb-fund" onSubmit={async (e) => { e.preventDefault(); if (await run(() => api(`/api/submissions/${encodeURIComponent(submissionId)}/update`, "POST", { kind: "funded", funded_amount: text }))) { setOpen(false); setText(""); router.refresh(); } }}>
+    <input autoFocus value={text} onChange={(e) => setText(e.target.value)} placeholder="Amount" inputMode="decimal" aria-label="Funded amount" />
+    <button disabled={busy || !amount(text)}>{busy ? "Saving…" : "Save"}</button><button type="button" onClick={() => setOpen(false)}>Cancel</button>{error && <small className="sb-err">{error}</small>}</form>;
 }
