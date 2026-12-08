@@ -29,7 +29,10 @@ export function EmailButton({ setup, target }: { setup: EmailSetup; target: Emai
   const set = (k: keyof typeof fill, v: string) => { setFill({ ...fill, [k]: v }); if (k === "name") store.set("em-name", v); };
   async function send() {
     setBusy(true); setErr("");
-    try { await api(`/api/deals/${encodeURIComponent(setup.dealId)}/outreach`, "POST", { lenderKey: target.lenderKey, lenderName: target.lenderName, group: target.group, to: to.trim(), subject, body, resend: !!prior }); setDone(true); router.refresh(); }
+    try {
+      // remember what was typed, so the next email to any lender has it already
+      if (fill.amount !== setup.requested || fill.purpose !== setup.purpose) await api(`/api/deals/${encodeURIComponent(setup.dealId)}/request`, "PATCH", { requested_amount: fill.amount, use_of_funds: fill.purpose });
+      await api(`/api/deals/${encodeURIComponent(setup.dealId)}/outreach`, "POST", { lenderKey: target.lenderKey, lenderName: target.lenderName, group: target.group, to: to.trim(), subject, body, resend: !!prior }); setDone(true); router.refresh(); }
     catch (e) { setErr(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
   }
   return <>
@@ -43,7 +46,7 @@ export function EmailButton({ setup, target }: { setup: EmailSetup; target: Emai
             <label className="em-row"><span>To</span><input value={to} onChange={(e) => setTo(e.target.value)} placeholder="lender@example.com" aria-label="To" /></label></div>
           {target.emails.length > 1 && <div className="em-sug">{target.emails.map((m) => <button key={m} className={m === to ? "on" : ""} onClick={() => setTo(m)}>{m}</button>)}</div>}
           {!target.emails.length && <p className="em-warn">{target.portal ? <>This lender may use a portal: <b>{target.portal}</b>. </> : null}No email address is on file, so type one above.</p>}
-          <div className="em-fill"><div className="em-ft">Fill in these three. The email below updates as you type.</div>
+          <div className="em-fill"><div className="em-ft">{setup.requested && setup.purpose ? "Filled in from this deal. Change anything if you need to." : "Fill in what is missing. It is saved on the deal, so you are asked only once."}</div>
             <div className="em-three"><FillBox label="Your name" hint="Maryam" value={fill.name} onChange={(v) => set("name", v)} disabled={!!edited} /><FillBox label="Amount requested" hint="$150,000" value={fill.amount} onChange={(v) => set("amount", v)} disabled={!!edited} /><FillBox label="Use of funds" hint="Equipment, payroll, inventory…" value={fill.purpose} onChange={(v) => set("purpose", v)} disabled={!!edited} /></div></div>
         </div>
         <label className="em-sub"><span>Subject</span><input value={subject} onChange={(e) => setEdited({ subject: e.target.value, body })} aria-label="Subject" /></label>

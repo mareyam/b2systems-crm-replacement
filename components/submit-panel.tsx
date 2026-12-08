@@ -61,7 +61,7 @@ const Field = ({ label, req, children, wide }: { label: string; req?: boolean; c
 const Sect = ({ children }: { children: ReactNode }) => <div className="fs"><span>{children}</span><i /></div>;
 
 function FormTab({ onClose, refresh }: { onClose: () => void; refresh: () => void }) {
-  const [m, setM] = useState({ trade: "", legal: "", entity: "", inc: "", industry: "", tax: "", itin: false, phone: "", email: "", website: "", street: "", city: "", state: "", zip: "", country: "United States", home: "" });
+  const [m, setM] = useState({ trade: "", legal: "", entity: "", inc: "", industry: "", tax: "", itin: false, phone: "", email: "", website: "", street: "", city: "", state: "", zip: "", country: "United States", home: "", amount: "", purpose: "" });
   const [aps, setAps] = useState<Ap[]>([blankAp()]);
   const { items, setItems, add, set, err, setErr } = useItems(); const [busy, setBusy] = useState(false), [done, setDone] = useState<Done | null>(null);
   const M = (k: keyof typeof m) => ({ value: m[k] as string, onChange: (e: { target: { value: string } }) => setM({ ...m, [k]: e.target.value }) });
@@ -80,6 +80,7 @@ function FormTab({ onClose, refresh }: { onClose: () => void; refresh: () => voi
         street: m.street, city: m.city, state: m.state, zip: m.zip, country: m.country, home_based: m.home,
         applicants: aps.map((a) => ({ first_name: a.first_name, last_name: a.last_name, email: a.email, phone: a.phone, role: a.role, date_of_birth: a.dob, ownership_pct: a.own, credit_score: a.credit, tax_id_last4: last4(a.tax), street_address: a.street, city: a.city, state: a.state, zip: a.zip, country: a.country })),
       });
+      if (m.amount.trim() || m.purpose.trim()) await api(`/api/deals/${encodeURIComponent(deal_id)}/request`, "PATCH", { requested_amount: m.amount, use_of_funds: m.purpose });
       const fin = await uploadAll(deal_id, items, set); setDone({ dealId: deal_id, name: m.legal, status: fin.status, note: fin.note }); refresh();
     } catch (e) { setErr(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
   }
@@ -89,6 +90,7 @@ function FormTab({ onClose, refresh }: { onClose: () => void; refresh: () => voi
     <FileList items={items} set={set} setItems={setItems} busy={busy} locked={!!done} />
     <Sect>MERCHANT</Sect>
     <div className="fg">
+      <Field label="Amount requested"><input placeholder="$150,000" {...M("amount")} /></Field><Field label="Use of funds"><input placeholder="Equipment, payroll, inventory..." {...M("purpose")} /></Field>
       <Field label="Trade name (DBA)" req wide><input {...M("trade")} /></Field><Field label="Legal name" req wide><input {...M("legal")} /></Field>
       <Field label="Type of entity" req><select {...M("entity")}><option value="" />{ENTITY_TYPES.map((x) => <option key={x}>{x}</option>)}</select></Field>
       <Field label="Incorporation date" req><input type="date" {...M("inc")} /></Field>
