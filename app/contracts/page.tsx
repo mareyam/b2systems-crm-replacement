@@ -65,7 +65,7 @@ export default async function Contracts({ searchParams }: { searchParams: Promis
         <div className="cb-sig">
           {/* emailing the funder from the deal already counts as sent to the funder */}
           <div className={`cb-s ${funder === "Not Sent" && s.email_sent_date ? "wait" : dot(funder)}`}><i /><span>Funder</span><b>{funder === "Signed" ? "Signed" : reply ? "Replied" : funder === "Not Sent" && s.email_sent_date ? "Email sent" : label(funder)}</b><small>{day(s.contract_signed_at || reply?.email_date || s.contract_sent_at || s.email_sent_date)}</small></div>
-          <div className={`cb-s ${dot(merchant)}`}><i /><span>Merchant</span><b>{merchant !== "Not Sent" ? label(merchant) : "Waiting"}</b><small>{day(s.merchant_contract_signed_at || s.merchant_contract_sent_at)}</small></div>
+          <div className={`cb-s ${dot(merchant)}`}><i /><span>Merchant</span><b>{merchant !== "Not Sent" ? label(merchant) : "Waiting"}</b><small>{merchant === "Not Sent" && reply ? "For the funder to message the merchant" : day(s.merchant_contract_signed_at || s.merchant_contract_sent_at)}</small></div>
         </div>
         {reply && <p className="cb-reply"><b>{AI_TYPES[reply.ai_type as keyof typeof AI_TYPES] ?? "Reply"}:</b> {reply.ai_summary || (reply.body_text ?? "").slice(0, 100)}</p>}
         <div className="cb-f"><Link href="/emails" className="cb-l">Open conversation</Link>{!s.submission_id.startsWith("deal-") && funder !== "Not Sent" && merchant !== "Signed" && <CheckContract submissionId={s.submission_id} className="cb-l" />}</div>
