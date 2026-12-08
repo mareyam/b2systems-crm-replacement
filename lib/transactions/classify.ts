@@ -19,20 +19,23 @@ const DEBIT_RULES: [RegExp, CategoryKey, string?][] = [
   [/INSUR|\bERIE\b|GEICO|PROGRESSIVE|STATE FARM/i, "insurance"],
   [/CAPITAL ONE|CITI (AUTOPAY|CARD)|CHASE CREDIT|WF CREDIT|AMEX|AMERICAN EXPRESS|DISCOVER|COMMERCE BANK|CREDIT ?CARD|CARDMEMBER/i, "credit_card"],
   [/(SHIFT4|SQUARE|TOAST|CLOVER|STRIPE|MERCHANT|HEARTLAND|WORLDPAY).*(FEE|SHIFT4|DISC)|PROCESSING FEE/i, "processor_fees"],
-  [/TRANSFER|\bXFER\b|\bTFR\b/i, "transfer"],
+  [/ONLINE TRANSFER TO (CHK|CHECKING|SAV|SAVINGS|MMA)\b/i, "transfer"],
+  [/TRANSFER|\bXFER\b|\bTFR\b/i, "unclassified", "Transfer. Choose whether it is between your own accounts."],
+  [/CARD PURCHASE|PURCHASE AUTHORIZED|\bDEBIT CARD\b|\bPOS (PURCHASE|DEBIT)\b/i, "other_expense"],
   [/GROCER|SAMS CLUB|SYSCO|US FOODS|\bPFG\b|FINTECH|DISTRIB|SUPPLY|BEVERAGE/i, "supplier"],
 ];
 const CREDIT_RULES: [RegExp, CategoryKey, string?][] = [
   [/PAYMENTECH/i, "true_revenue"], // Chase prints card settlements as "Book Transfer"
   [/HIGHLAND ?HILL|DIAMOND ADVANCE/i, "mca_funding", "Money from a funder. Excluded from revenue."],
-  [/WIRE (TRANSFER )?(FROM|IN)\b|INCOMING WIRE|\bWIRE IN\b/i, "true_revenue", "Incoming wire. Counted as revenue like B2 does; confirm it is business income."],
-  [/TRANSFER|\bXFER\b|\bTFR\b/i, "transfer", "Transfer in. Confirm it is not revenue."],
+  [/ONLINE TRANSFER FROM (CHK|CHECKING|SAV|SAVINGS|MMA|GMR)\b/i, "transfer"],
+  [/WIRE (TRANSFER )?(FROM|IN)\b|INCOMING WIRE|\bWIRE IN\b/i, "unclassified", "Incoming wire. Choose what it is."],
   [/OWNER (DEPOSIT|CONTRIB)|CAPITAL CONTRIB|MEMBER CONTRIB/i, "owner_contribution", "Owner contribution. Not business revenue."],
-  [/MERCHANT CASH|\bMCA\b|ADVANCE FUNDING/i, "mca_funding", "Possible merchant cash advance funding. Excluded from revenue until confirmed."],
+  [/MERCHANT CASH|\bMCA\b|ADVANCE FUNDING/i, "mca_funding", "Merchant cash advance funding."],
   [/RETURNED|\bRTN\b|REVERSAL|REFUND/i, "returned_payment", "Returned or reversed payment. Excluded from revenue."],
-  [/\bLOAN\b|ADVANCE|FUNDING|CAPITAL|LENDING|\bSBA\b/i, "loan_proceeds", "Possible loan or advance proceeds. Excluded from revenue until confirmed."],
+  [/TRANSFER|\bXFER\b|\bTFR\b/i, "unclassified", "Transfer in. Choose what it is."],
+  [/\bLOAN\b|ADVANCE|FUNDING|CAPITA|LENDING|\bSBA\b/i, "unclassified", "Possible loan or advance. Choose what it is."],
   [/SHIFT4|SQUARE|TOAST|CLOVER|STRIPE|MERCHANT|HEARTLAND|WORLDPAY|PYMT PROC|BANKCARD|DOORDASH|UBER|GRUBHUB/i, "true_revenue"],
-  [/^(MOBILE |REMOTE |REGULAR |BRANCH |ATM |COUNTER )?DEPOSIT\b|CHECK DEPOSIT|DEPOSIT TO (CHECKING|SAVINGS)/i, "check_deposit", "Check/cash deposit, not a card settlement. Confirm it is business revenue."],
+  [/DEPOSIT/i, "unclassified", "Cash or check deposit. Choose what it is."],
 ];
 
 /** Money the business sends to or receives from itself, e.g. "Zelle payment from ACME GLASS". */
@@ -47,7 +50,7 @@ export function suggest(description: string, amount: number, ownName = ""): Sugg
   const rules = amount > 0 ? CREDIT_RULES : DEBIT_RULES;
   for (const [re, key, note] of rules) if (re.test(description)) return { key, reviewFlag: note ?? "" };
   if (amount > 0) return { key: "unclassified", reviewFlag: "Unrecognised credit. Confirm whether it is business revenue." };
-  return { key: "other_expense", reviewFlag: "" };
+  return { key: "unclassified", reviewFlag: "Unrecognised debit. Choose what it is." };
 }
 
 const BY_LABEL = new Map<string, CategoryKey>(CATEGORIES.map(([k, l]) => [l.toLowerCase(), k]));

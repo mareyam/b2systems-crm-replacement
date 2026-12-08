@@ -27,7 +27,15 @@ describe("sample statement (invented data)", () => {
     expect(await aug()).toMatchObject(expected);
     expect(d.statements[0]).toMatchObject({ opening_balance: 10000, closing_balance: 17224.92 });
     expect(d.underwriting.get("true_monthly_revenue")).toBe(22134.06);
-    expect(d.underwriting.get("monthly_expenses")).toBe(14909.14);
+    expect(d.underwriting.get("monthly_expenses")).toBe(10365.09); // unclassified debits wait for manual review
+  });
+  it("keeps a person's classification when the statement is reprocessed", async () => {
+    await repo.setupSchema();
+    await ingest(extraction("aug"));
+    const t = (await repo.find("Transactions", { statement_id: STM }))[0];
+    await repo.update("Transactions", [{ id: t.tx_id, set: { classification: "Excluded" } }]);
+    await ingestStatement({ repo, files, extract: async () => extraction("aug") }, { dealId: DEAL, filename: "s.pdf", data: PDF, actor: "test", reprocess: true });
+    expect((await repo.get("Transactions", t.tx_id))!.classification).toBe("Excluded");
   });
   it("reconciles sections, daily balances and average balance after extraction", async () => {
     await repo.setupSchema();

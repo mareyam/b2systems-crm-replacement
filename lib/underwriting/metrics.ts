@@ -21,8 +21,8 @@ export function underwrite({ statements, transactions, checks, positions }: Deal
   const revenue = pick((t, c) => t.amount > 0 && countsAsRevenue(c));
   const withdrawals = pick((t) => t.amount < 0);
   const debt = pick((t, c) => t.amount < 0 && (c === "funding_payment" || c === "loan_repayment"));
-  const operating = pick((t, c) => t.amount < 0 && !["transfer", "funding_payment", "loan_repayment"].includes(c));
-  const expenses = [...operating, ...debt];
+  const operating = pick((t, c) => t.amount < 0 && !["transfer", "funding_payment", "loan_repayment", "excluded"].includes(c));
+  const expenses = [...operating.filter((t) => cat.get(t.tx_id) !== "unclassified"), ...debt];
 
   // combined balance across accounts, only for days every account has a statement for
   const accounts = [...new Set(statements.map((s) => s.account_id))];
@@ -82,7 +82,7 @@ export function underwrite({ statements, transactions, checks, positions }: Deal
   const trueRevenue = per(total(revenue));
   const monthlyExpenses = per(total(expenses));
   const net = trueRevenue === null ? null : r2(trueRevenue - monthlyExpenses!);
-  const beforeDebt = trueRevenue === null ? null : r2(trueRevenue - (per(total(ordinary) + total(cardPayments) + total(potential) + total(unresolved)) ?? 0));
+  const beforeDebt = trueRevenue === null ? null : r2(trueRevenue - (per(total(ordinary) + total(cardPayments) + total(potential.filter((t) => cat.get(t.tx_id) !== "unclassified"))) ?? 0));
   // inferred: what is left after every existing obligation, never below zero; not B2's proprietary formula
   const capacity = net === null ? null : Math.max(0, net);
   const bal = balances.map((d) => d.balance);
@@ -94,13 +94,13 @@ export function underwrite({ statements, transactions, checks, positions }: Deal
 
   const metrics: Metric[] = [
     m("avg_monthly_deposits", "Average monthly deposits", per(total(deposits)), "money", `All credits. ${basis}.`, deposits),
-    m("true_monthly_revenue", "True monthly revenue", trueRevenue, "money", `All credits except transfers, loan or advance proceeds, refunds, returns and owner money. Unclassified credits count until reviewed (B2 behaviour). ${basis}.`, revenue),
-    m("monthly_expenses", "Monthly expenses", monthlyExpenses, "money", `All debits except transfers: operating, debt, potential funding and unresolved. ${basis}.`, expenses),
+    m("true_monthly_revenue", "True monthly revenue", trueRevenue, "money", `All credits except transfers, loan or advance proceeds, refunds, returns and owner money. Unclassified credits are NOT counted until someone classifies them. ${basis}.`, revenue),
+    m("monthly_expenses", "Monthly expenses", monthlyExpenses, "money", `All debits except transfers, excluded and unclassified ones. ${basis}.`, expenses),
     m("operating_expenses", "Operating expenses", per(total(ordinary)), "money", `Classified debits excluding debt, card payments, potential funding, unclassified and transfers. ${basis}.`, ordinary),
     m("debt_payments", "Debt payments", per(total(confirmedDebt)), "money", `Classified funding and loan repayments and confirmed positions. ${basis}.`, confirmedDebt),
     m("potential_funding_payments", "Potential funding payments (unverified)", per(total(potential)), "money", `Actual debits of unverified detected positions. Needs review. ${basis}.`, potential),
     m("unresolved_debits", "Unclassified debits (needs review)", per(total(unresolved)), "money", `Unclassified debits outside detected positions. ${basis}.`, unresolved),
-    m("unresolved_credits", "Unclassified credits (counted, needs review)", per(total(unresolvedCredits)), "money", `Credits nobody has classified yet. They are included in true revenue, as B2 does. ${basis}.`, unresolvedCredits),
+    m("unresolved_credits", "Unclassified credits (not counted, needs review)", per(total(unresolvedCredits)), "money", `Credits nobody has classified yet. Not included in true revenue. ${basis}.`, unresolvedCredits),
     m("credit_card_payments", "Credit card payments", per(total(cardPayments)), "money", `Payments to card issuers. Counted once here, never also as operating expense or debt. ${basis}.`, cardPayments),
     m("net_monthly_cash_flow", "Net monthly cash flow", net, "money", "True monthly revenue − monthly expenses.", [...revenue, ...expenses]),
     m("average_daily_balance", "Average daily balance", adb, "money", `Mean end-of-day balance over ${days} calendar days, last balance carried forward; summed across ${accounts.length} account(s).`),

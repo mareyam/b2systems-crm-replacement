@@ -1,6 +1,7 @@
 import type { DataStore } from "@/lib/data/store";
 import { loadDeal } from "./deals";
 import { referenceData } from "./reference";
+import { effectiveCategory } from "@/lib/transactions/classify";
 import { contractState } from "@/lib/deals/contract";
 import { parseAmount } from "@/lib/outreach/template";
 
@@ -48,7 +49,8 @@ export async function submissionProperties(repo: DataStore, submissionId: string
     minimum_funding_amount: money(rules?.min_funding), maximum_funding_amount: money(rules?.max_funding), minimum_monthly_revenue: money(rules?.min_monthly_revenue), minimum_credit_score: num(rules?.min_credit_score ?? funder?.credit_score), minimum_time_in_business: text(rules?.min_time_in_business_months && `${rules.min_time_in_business_months} months`), minimum_average_daily_balance: money(rules?.min_avg_daily_balance), maximum_negative_days: num(rules?.max_negative_days), maximum_existing_positions: num(rules?.max_existing_positions), restricted_industries: text(rules?.restricted_industries || funder?.restricted_industries), accepted_states: text(rules?.allowed_states || funder?.states_any), restricted_states: text(funder?.states_none),
     bank_name: text([...new Set(d.accounts.map((a) => a.bank_name))].join(", ")), statement_start_date: day(d.statements.map((s) => s.period_start).filter(Boolean).sort()[0]), statement_end_date: day(d.statements.map((s) => s.period_end).sort().at(-1)), number_of_statement_months: has ? u.months.length : undefined,
     statement_document_urls: text(d.statements.map((s) => (s as unknown as { drive_link?: string }).drive_link).filter(Boolean)), transaction_count: has ? d.transactions.length : undefined, source_statement_ids: text(d.statements.map((s) => s.statement_id)),
-    statement_review_status: has ? (d.recon.every((r) => r.result.status === "PASS") ? "Reconciled" : "Needs review") : undefined,
+    statement_review_status: has ? (u.metrics && d.transactions.some((t) => t.amount !== 0 && effectiveCategory(t) === "unclassified") ? "Incomplete / Manual Review Required" : d.recon.every((r) => r.result.status === "PASS") ? "Reconciled" : "Needs review") : undefined,
+    unclassified_transaction_count: has ? d.transactions.filter((t) => t.amount !== 0 && effectiveCategory(t) === "unclassified").length : undefined,
     total_monthly_deposits: money(get("avg_monthly_deposits")), true_monthly_revenue: money(get("true_monthly_revenue")), average_monthly_true_revenue: money(get("true_monthly_revenue")), average_monthly_expenses: money(get("monthly_expenses")), average_daily_balance: money(get("average_daily_balance")), lowest_daily_balance: money(get("lowest_daily_balance")), highest_daily_balance: money(get("highest_daily_balance")), existing_loan_payments: money(get("debt_payments")), average_daily_deposits: money(get("avg_daily_deposits")), average_daily_withdrawals: money(get("avg_daily_withdrawals")), negative_balance_days: num(get("negative_balance_days")), nsf_count: num(get("nsf_count")), estimated_available_cash_flow: money(get("repayment_capacity")),
     calculation_date: has ? new Date().toISOString().slice(0, 10) : undefined,
     calculation_warnings: text([u.nonConsecutive && "Statement months are not consecutive.", u.partialMonths.length && "Some statements cover less than a full month.", has && u.months.length < 3 && `Only ${u.months.length} statement month(s).`].filter(Boolean)),

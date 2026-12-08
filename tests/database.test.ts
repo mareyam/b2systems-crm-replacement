@@ -64,7 +64,7 @@ describe("underwriting separation and history", () => {
   it("separates debit types so they add up to total expenses", async () => {
     const u = (await loadDeal(repo, DEAL)).underwriting, v = (n: string) => u.get(n)!;
     expect(v("potential_funding_payments")).toBeGreaterThan(0);
-    expect(v("operating_expenses") + v("debt_payments") + v("potential_funding_payments") + v("unresolved_debits")).toBeCloseTo(v("monthly_expenses"), 2);
+    expect(v("operating_expenses") + v("debt_payments")).toBeCloseTo(v("monthly_expenses"), 2);
   });
   it("adds a run only when results change and keeps earlier runs", async () => {
     await ready();

@@ -10,7 +10,7 @@ describe("statement sorting and long statements", () => {
     expect(suggest("Orig CO Name:Highlandhillcap", 10, own).key).toBe("mca_funding");
     expect(suggest("Zelle Payment From Acme Glass LLC Bac1", 10, own).key).toBe("transfer");
     expect(suggest("Zelle Payment To Acme Glass LLC Jpm1", -10, own).key).toBe("transfer");
-    expect(suggest("Zelle Payment To Bob", -10, own).key).toBe("other_expense");
+    expect(suggest("Zelle Payment To Bob", -10, own).key).toBe("unclassified");
   });
   it("reads page by page when rows are missing", async () => {
     const row = (page: number) => ({ page }) as Extraction["transactions"][number];

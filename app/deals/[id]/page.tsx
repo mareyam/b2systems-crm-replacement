@@ -1,3 +1,5 @@
+import { effectiveCategory } from "@/lib/transactions/classify";
+import { ManualReview } from "@/components/manual-review";
 import { syncInboxOnce, inboxConfigured } from "@/lib/server/inbox";
 import Link from "next/link";
 import { repo } from "@/lib/server/context";
@@ -90,6 +92,8 @@ export default async function Deal({ params, searchParams }: { params: Promise<{
     <nav className="dd-bc"><Link href="/deals">Deals</Link> <span>›</span> {m.legal_name}</nav>
     <div className="dd-toprow"><h1 className="dd-title">{m.legal_name}</h1><div className="dd-ctl">{/* hidden for now: <StatusSelect url={url} value={d.deal.status} options={DEAL_STATUSES} extra={{ expectedUpdatedAt: d.deal.updated_at }} /> */}<Link className="btn" href={tabLink("statements")}>Add statements</Link><DeleteMerchant id={m.merchant_id} name={m.legal_name} />{/* hidden for now: Send to Criteria Dashboard, Merge into, Report, Run analysis and save */}</div></div>
     {d.deal.status === "merged" && <div className="dd-alert bad"><b>This deal was merged</b><span>{d.deal.source_ref}. Its statements and transactions now live in that deal; nothing was deleted.</span></div>}
+    <ManualReview rows={d.transactions.filter((t) => t.amount !== 0 && effectiveCategory(t) === "unclassified").map((t) => ({ id: t.tx_id, date: t.date, description: t.description, amount: t.amount, expected: t.classification }))} />
+
     <div className="dd-grid">
       <section>
         <div className="dd-prog"><span>Steps</span>{!lost && <span>{cur + 1} of {STEPS.length}</span>}</div>
