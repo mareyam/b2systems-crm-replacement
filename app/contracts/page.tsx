@@ -18,7 +18,7 @@ import type { Row } from "@/types";
 const COLS = [
   { key: "funder", title: "Sent to funder", hint: "Waiting for the funder's contract" },
   { key: "replied", title: "Funder replied", hint: "The funder answered our email" },
-  { key: "merchant", title: "Sent to merchant", hint: "Waiting for signatures" },
+  { key: "merchant", title: "Sent to merchant", hint: "Contract is out, not fully signed" },
   { key: "done", title: "Fully signed", hint: "Both have signed" },
   { key: "funded", title: "Amount funded", hint: "Money has been paid" },
   { key: "declined", title: "Declined", hint: "The funder said no" },
@@ -73,11 +73,11 @@ export default async function Contracts({ searchParams }: { searchParams: Promis
         <div className="cb-c1"><span className="cb-av">{initials(merchantName)}</span><div><Link href={`/deals/${encodeURIComponent(s.deal_id)}`}><b>{merchantName}</b></Link><small>{s.lender_name}{amount ? ` · ${amount}` : ""}</small></div></div>
         <div className="cb-sig">
           {/* emailing the funder from the deal already counts as sent to the funder */}
-          <div className={`cb-s ${funder === "Not Sent" && s.email_sent_date ? "wait" : dot(funder)}`}><i /><span>Funder</span><b>{funder === "Signed" ? "Signed" : reply ? "Replied" : funder === "Not Sent" && s.email_sent_date ? "Email sent" : label(funder)}</b><small>{day(s.contract_signed_at || reply?.email_date || s.contract_sent_at || s.email_sent_date)}</small></div>
+          <div className={`cb-s ${funder === "Not Sent" && s.email_sent_date ? "wait" : dot(funder)}`}><i /><span>Funder</span><b>{funder === "Signed" ? "Signed" : merchant === "Signed" ? "Not signed yet" : reply ? "Replied" : funder === "Not Sent" && s.email_sent_date ? "Email sent" : label(funder)}</b><small>{day(s.contract_signed_at || reply?.email_date || s.contract_sent_at || s.email_sent_date)}</small></div>
           <div className={`cb-s ${dot(merchant)}`}><i /><span>Merchant</span><b>{merchant !== "Not Sent" ? label(merchant) : "Waiting"}</b><small>{merchant === "Not Sent" && reply ? "For the funder to message the merchant" : day(s.merchant_contract_signed_at || s.merchant_contract_sent_at)}</small></div>
         </div>
         {c.key === "funded" && fundId && <div className="cb-fund"><span>Funded</span> <FundedAmount submissionId={fundId} value={funded} /></div>}
-        {reply && <p className="cb-reply"><b>{AI_TYPES[reply.ai_type as keyof typeof AI_TYPES] ?? "Reply"}:</b> {reply.ai_summary || (reply.body_text ?? "").slice(0, 100)}</p>}
+        {merchant === "Signed" && funder !== "Signed" ? <p className="cb-reply"><b>Merchant signed.</b> Waiting for the funder to sign.</p> : reply && <p className="cb-reply"><b>{AI_TYPES[reply.ai_type as keyof typeof AI_TYPES] ?? "Reply"}:</b> {reply.ai_summary || (reply.body_text ?? "").slice(0, 100)}</p>}
         <div className="cb-f"><Link href="/emails" className="cb-l">Open conversation</Link>{!s.submission_id.startsWith("deal-") && funder !== "Not Sent" && merchant !== "Signed" && <CheckContract submissionId={s.submission_id} className="cb-l" />}</div>
         {s.board_note && <p className="cb-note">{s.board_note}</p>}
       </> })) }))} />
