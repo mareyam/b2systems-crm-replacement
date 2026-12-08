@@ -1,10 +1,10 @@
 import type { DataStore } from "@/lib/data/store";
 import { stableId } from "@/lib/ids";
 import { toHtml } from "@/lib/outreach/template";
-import { plainText } from "./emails";
+import { replyOnly } from "./emails";
 
 /** Reads funder and merchant emails (including ones that CC us) from GoHighLevel conversations. Only emails that belong to one of our submissions are saved; the rest are ignored. */
-export interface Mail { id: string; from: string; to: string[]; cc: string[]; subject: string; text: string; date: string; files: string[] }
+export interface Mail { id: string; from: string; to: string[]; cc: string[]; subject: string; text: string; date: string; files: string[]; conversation?: string }
 export interface Candidate { submission_id: string; merchant_id: string; deal_id: string; lender_key: string; lender_name: string; merchant_name: string; funderEmails: string[]; merchantEmails: string[] }
 
 const PUBLIC = new Set(["gmail.com", "yahoo.com", "outlook.com", "hotmail.com", "aol.com", "icloud.com", "live.com", "proton.me", "protonmail.com"]);
@@ -41,9 +41,9 @@ export async function saveMails(repo: DataStore, mails: Mail[], ownAddresses: st
     const c = matchEmail(mail, list, own);
     if (!c) continue;
     const now = new Date().toISOString(), text = [mail.text.trim().slice(0, 20000), mail.files.length ? `Attached: ${mail.files.join(", ")}` : ""].filter(Boolean).join("\n\n");
-    const n = await repo.create("Emails", [{ email_id: stableId("EML", "cc", mail.id), thread_id: `cc-${c.submission_id}`, direction: "received", status: "received", from_name: c.merchantEmails.map(low).includes(low(mail.from)) ? c.merchant_name : c.lender_name, from_email: mail.from, to_name: "", to_email: mail.to.join(", "), cc: mail.cc.join(", "), bcc: "", subject: mail.subject, body_text: text, body_html: toHtml(text),
+    const n = await repo.create("Emails", [{ email_id: stableId("EML", "in", mail.id), thread_id: mail.conversation || `cc-${c.submission_id}`, direction: "received", status: "received", from_name: c.merchantEmails.map(low).includes(low(mail.from)) ? c.merchant_name : c.lender_name, from_email: mail.from, to_name: "", to_email: mail.to.join(", "), cc: mail.cc.join(", "), bcc: "", subject: mail.subject, body_text: text, body_html: toHtml(text),
       email_date: mail.date, merchant_id: c.merchant_id, merchant_name: c.merchant_name, lender_key: c.lender_key, lender_name: c.lender_name, deal_id: c.deal_id, deal_name: `${c.merchant_name} · ${c.deal_id}`, submission_id: c.submission_id,
-      provider: "ghl", provider_message_id: mail.id, provider_conversation_id: "", in_reply_to: "", error: "", created_by: "ghl-conversation", created_at: now, updated_at: now }]);
+      provider: "ghl", provider_message_id: mail.id, provider_conversation_id: mail.conversation ?? "", in_reply_to: "", error: "", created_by: "ghl-conversation", created_at: now, updated_at: now }]);
     added += n;
   }
   return added;
@@ -69,7 +69,7 @@ async function readConversations(repo: DataStore): Promise<Mail[]> {
         if (known.has(id)) continue;
         const d = await get(`/conversations/messages/email/${id}`), m = d.emailMessage ?? d;
         if (m?.direction !== "inbound") continue;
-        out.push({ id: String(m.id ?? id), from: all(m.from)[0] ?? "", to: all(m.to), cc: all(m.cc), subject: String(m.subject ?? ""), text: plainText(String(m.body ?? "")), date: String(m.dateAdded ?? ""), files: all([]).concat((m.attachments ?? []).map((a: unknown) => String(typeof a === "string" ? a : (a as { name?: string }).name ?? "file").split("/").pop()!)) });
+        out.push({ id: String(m.id ?? id), from: all(m.from)[0] ?? "", to: all(m.to), cc: all(m.cc), subject: String(m.subject ?? ""), text: replyOnly(String(m.body ?? "")), conversation: String(c.id), date: String(m.dateAdded ?? ""), files: all([]).concat((m.attachments ?? []).map((a: unknown) => String(typeof a === "string" ? a : (a as { name?: string }).name ?? "file").split("/").pop()!)) });
       }
     }
   }
