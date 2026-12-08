@@ -16,6 +16,9 @@ const who = (e: Row) => (e.direction === "received" ? e.from_name || e.from_emai
 const listTime = (iso: string) => { if (!iso) return ""; const d = new Date(iso); return sameDay(d, new Date()) ? d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }) : d.toLocaleDateString("en-US", { month: "short", day: "numeric" }); };
 const dayLabel = (iso: string) => { const d = new Date(iso), t = new Date(); return sameDay(d, t) ? "Today" : sameDay(d, new Date(+t - 864e5)) ? "Yesterday" : d.toLocaleDateString("en-US", { month: "short", day: "numeric", ...(d.getFullYear() !== t.getFullYear() ? { year: "numeric" } : {}) }); };
 
+/** The other person's address: who we wrote to, or who wrote to us. */
+const address = (e: Row) => ((e.direction === "received" ? e.from_email : e.to_email) ?? "").match(/[^\s<>,;"]+@[^\s<>,;"]+/)?.[0].toLowerCase() ?? "";
+
 /** Inbox: the people and lenders we have emailed on the left, the chosen conversation on the right, day by day. */
 export default async function Emails({ searchParams }: { searchParams: Promise<{ c?: string }> }) {
   const { c = "" } = await searchParams;
@@ -24,9 +27,10 @@ export default async function Emails({ searchParams }: { searchParams: Promise<{
   await syncInboxOnce(repo()).catch((e) => console.error("inbox sync failed", e instanceof Error ? e.message : e));
   const [all, atts] = await repo().listMany(["Emails", "Email_Attachments"]);
   const groups = new Map<string, Row[]>(), seen = new Set<string>();
-  for (const e of all) { if (seen.has(e.email_id)) continue; seen.add(e.email_id); const k = e.thread_id || e.email_id; groups.set(k, [...(groups.get(k) ?? []), e]); }
+  for (const e of all) { if (seen.has(e.email_id)) continue; seen.add(e.email_id); const k = address(e) || e.thread_id || e.email_id; groups.set(k, [...(groups.get(k) ?? []), e]); }
   const threads = [...groups.entries()].map(([id, mail]) => ({ id, mail: mail.sort((a, b) => at(a).localeCompare(at(b))) })).sort((a, b) => at(b.mail[b.mail.length - 1]).localeCompare(at(a.mail[a.mail.length - 1])));
-  const open = threads.find((t) => t.id === c) ?? threads[0];
+  // the link carries an email id, not the address, so addresses stay out of the URL
+  const open = threads.find((t) => t.mail.some((e) => e.email_id === c || e.thread_id === c)) ?? threads[0];
   const days = open ? open.mail.reduce<{ day: string; mail: Row[] }[]>((acc, e) => { const day = dayLabel(at(e)), last = acc[acc.length - 1]; if (last?.day === day) last.mail.push(e); else acc.push({ day, mail: [e] }); return acc; }, []) : [];
   const head = open?.mail[open.mail.length - 1];
   const submission = head?.submission_id ? await repo().get("Lender_Submissions", head.submission_id) : undefined;
@@ -34,7 +38,7 @@ export default async function Emails({ searchParams }: { searchParams: Promise<{
 
   return <div className="inbox">
     <aside className="ib-list"><h2>Emails</h2>
-      {threads.length ? threads.map((t) => { const last = t.mail[t.mail.length - 1], name = who(last); return <Link key={t.id} href={`/emails?c=${encodeURIComponent(t.id)}`} className={`ib-row${open?.id === t.id ? " on" : ""}`}>
+      {threads.length ? threads.map((t) => { const last = t.mail[t.mail.length - 1], name = who(last); return <Link key={t.id} href={`/emails?c=${encodeURIComponent(t.mail[0].email_id)}`} className={`ib-row${open?.id === t.id ? " on" : ""}`}>
         <span className="ib-av">{initials(name)}</span><span className="ib-t"><b>{name}</b><small>{plain(last).replace(/\s+/g, " ").slice(0, 80)}</small></span><time>{listTime(at(last))}</time></Link>; })
         : <div className="m" style={{ padding: 16 }}>No emails yet. Emails you send from a deal show here.</div>}</aside>
     <section className="ib-view">
