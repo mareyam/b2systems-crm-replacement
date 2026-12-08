@@ -49,14 +49,14 @@ export async function moveCard(repo: DataStore, sub: Row, stage: Stage, actor: s
 
 /** What one email proves. Cards only go forward here. Returns null when the email moves nothing. */
 export function fromEmail(old: Marks, e: Row, merchantEmails: string[]): Marks | null {
-  const byMerchant = e.from_name === e.merchant_name, date = e.email_date || new Date().toISOString();
+  const byMerchant = merchantEmails.some((a) => (e.from_email ?? "").toLowerCase().includes(a)) || e.from_name === e.merchant_name, date = e.email_date || new Date().toISOString();
   const toMerchant = `${e.to_email},${e.cc}`.toLowerCase().split(/[,;\s<>]+/).some((a) => a && merchantEmails.includes(a));
   const m = { ...old };
   if (e.ai_type === "contract_sent" && !byMerchant && toMerchant) m.sent ||= date;
-  if (e.ai_type === "contract_signed") {
-    // each side can only speak for its own signature
-    if (byMerchant && ["sender", "both"].includes(e.ai_signed)) { m.merchantSigned ||= date; m.sent ||= date; }
-    if (!byMerchant && ["sender", "both"].includes(e.ai_signed)) { m.funderSigned ||= date; m.sent ||= date; }
+  // each side can only speak for its own signature
+  if (["sender", "both"].includes(e.ai_signed)) {
+    if (byMerchant) m.merchantSigned ||= date; else m.funderSigned ||= date;
+    m.sent ||= date;
   }
   return m.sent !== old.sent || m.merchantSigned !== old.merchantSigned || m.funderSigned !== old.funderSigned ? m : null;
 }

@@ -69,9 +69,12 @@ export async function syncReplies(repo: DataStore, ghl: { inboundEmails(c: strin
   for (const o of await repo.list("Lender_Outreach")) {
     const conv = o.ghl_conversation_id; if (o.status !== "sent" || !conv || done.has(conv)) continue; done.add(conv);
     const [merchant, deal, submission_id] = [await repo.get("Merchants", o.merchant_id), await repo.get("Deals", o.deal_id), stableId("SUB", o.deal_id, o.lender_key)];
+    // the merchant can write in the same conversation, so the name follows the sender's address
+    const mine = [merchant?.email, ...(await repo.find("Applicants", { merchant_id: o.merchant_id })).map((a) => a.email)].filter(Boolean).map((a) => a!.toLowerCase());
     for (const m of await ghl.inboundEmails(conv)) {
+      const byMerchant = mine.some((a) => m.from.toLowerCase().includes(a));
       const now = new Date().toISOString(), text = replyOnly(m.html);
-      const n = await repo.create("Emails", [{ email_id: stableId("EML", "in", m.id), thread_id: conv, direction: "received", status: "received", from_name: o.lender_name, from_email: m.from, to_name: "", to_email: m.to, cc: "", bcc: "", subject: m.subject, body_text: text, body_html: toHtml(text),
+      const n = await repo.create("Emails", [{ email_id: stableId("EML", "in", m.id), thread_id: conv, direction: "received", status: "received", from_name: byMerchant ? merchant?.legal_name ?? "" : o.lender_name, from_email: m.from, to_name: "", to_email: m.to, cc: "", bcc: "", subject: m.subject, body_text: text, body_html: toHtml(text),
         email_date: m.date, merchant_id: o.merchant_id, merchant_name: merchant?.legal_name ?? "", lender_key: o.lender_key, lender_name: o.lender_name, deal_id: o.deal_id, deal_name: `${merchant?.legal_name ?? "Deal"} · ${deal?.deal_id ?? o.deal_id}`, submission_id,
         provider: "ghl", provider_message_id: m.id, provider_conversation_id: conv, in_reply_to: o.ghl_message_id, error: "", created_by: "ghl", created_at: now, updated_at: now }]);
       if (n > 0) { added++; const sub = await repo.get("Lender_Submissions", submission_id); if (sub && !sub.response_date) await repo.update("Lender_Submissions", [{ id: submission_id, set: { response_date: m.date.slice(0, 10) } }]); }
