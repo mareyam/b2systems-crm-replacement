@@ -23,10 +23,19 @@ export async function upsertDealOpportunity(repo: DataStore, ghl: Ghl, dealId: s
   const refresh = async (id: string) => { if (touch) await ghl.updateOpportunity(id, { name, value }); };
   if (deal.ghl_opportunity_id) { await refresh(deal.ghl_opportunity_id); return { id: deal.ghl_opportunity_id, created: false }; }
   const taken = new Set((await repo.list("Deals")).map((d) => d.ghl_opportunity_id).filter(Boolean));
-  const found = (await ghl.findOpportunity({ pipelineId: pipeline.id, contactId })).find((o) => !taken.has(o.id) && (o.name === name || o.name === (merchant?.legal_name ?? "")));
+  const onContact = await ghl.findOpportunity({ pipelineId: pipeline.id, contactId });
+  const found = onContact.find((o) => !taken.has(o.id) && (o.name === name || o.name === (merchant?.legal_name ?? "")));
   if (found) { await refresh(found.id); await repo.update("Deals", [{ id: dealId, set: { ghl_opportunity_id: found.id } }]); return { id: found.id, created: false }; }
   const stageId = pipeline.stages[STAGES[0]]; if (!stageId) return { skipped: `the stage "${STAGES[0]}" is missing in the pipeline` };
-  const { id } = await ghl.createOpportunity({ pipelineId: pipeline.id, stageId, contactId, name, value });
+  let id: string;
+  try { ({ id } = await ghl.createOpportunity({ pipelineId: pipeline.id, stageId, contactId, name, value })); }
+  catch (e) {
+    // this account allows one opportunity per contact: use the contact's own one if no other deal holds it, and leave its details alone
+    const free = onContact.find((o) => !taken.has(o.id));
+    if (!free || !/duplicate opportunity/i.test(e instanceof Error ? e.message : "")) throw e;
+    await repo.update("Deals", [{ id: dealId, set: { ghl_opportunity_id: free.id } }]);
+    return { id: free.id, created: false };
+  }
   await repo.update("Deals", [{ id: dealId, set: { ghl_opportunity_id: id } }]);
   return { id, created: true };
 }

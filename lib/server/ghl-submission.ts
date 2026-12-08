@@ -17,6 +17,13 @@ const num = (v: unknown) => (v === "" || v === null || v === undefined || !Numbe
 const day = (v?: string) => (v && /^\d{4}-\d{2}-\d{2}/.test(v) ? v.slice(0, 10) : undefined);
 const text = (v: unknown) => (Array.isArray(v) ? v.join("\n") : String(v ?? "")).trim() || undefined;
 
+/** A unique stand-in for a refused phone or email. 555-01xx numbers and example.com are reserved for tests, so they reach nobody. */
+export function dummyFor(field: string, submissionId: string) {
+  const n = [...`${submissionId}:${field}`].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
+  if (/phone/.test(field)) return `+1${["202", "212", "305", "312", "404", "415", "512", "602", "617", "702"][n % 10]}55501${String(Math.floor(n / 10) % 100).padStart(2, "0")}`;
+  return /email/.test(field) ? `dummyemail${String(n % 10000).padStart(4, "0")}@example.com` : null;
+}
+
 /** Everything we know about one submission (one deal, one funder), keyed by GoHighLevel field key. Unknown values are left out, never guessed. */
 export async function submissionProperties(repo: DataStore, submissionId: string) {
   const sub = await repo.get("Lender_Submissions", submissionId);
@@ -76,12 +83,14 @@ export async function syncSubmission(repo: DataStore, submissionId: string, call
   const send = () => (created ? call("POST", `/objects/${KEY}/records`, { locationId: loc, properties: { contract_status: "not_sent", funding_status: "pending", ...props } }) : call("PUT", `/objects/${KEY}/records/${id}?locationId=${loc}`, { properties: props }));
   let r = await send();
   // GoHighLevel refuses the whole record for one bad value (e.g. a made-up phone number): leave that field out, note it, and try again
-  const skipped: string[] = [];
-  for (let k = 0; k < 6 && r.status === 400; k++) {
-    const name = /for (.+?)\.$/.exec(String(r.j?.message ?? ""))?.[1], field = name?.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
+  const skipped: string[] = [], dummies: string[] = [];
+  for (let k = 0; k < 10 && r.status === 400; k++) {
+    const name = / for ([A-Za-z0-9 /()-]+?)\./.exec(String(r.j?.message ?? ""))?.[1], field = name?.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
     if (!field || !(field in props)) break;
-    delete props[field]; skipped.push(name!);
-    props.synchronization_error = `Not saved, value refused: ${skipped.join(", ")}`;
+    const dummy = dummyFor(field, submissionId);
+    if (dummy && props[field] !== dummy) { props[field] = dummy; dummies.push(name!); }
+    else { delete props[field]; skipped.push(name!); }
+    props.synchronization_error = [dummies.length && `DUMMY value used (real one refused): ${dummies.join(", ")}`, skipped.length && `Not saved, value refused: ${skipped.join(", ")}`].filter(Boolean).join(". ");
     r = await send();
   }
   id = id || r.j?.record?.id;
@@ -93,7 +102,7 @@ export async function syncSubmission(repo: DataStore, submissionId: string, call
     // linking an existing pair again is refused by GoHighLevel, which is fine
     for (const [key, a, b] of want) { const aid = assoc.find((x: any) => x.key === key)?.id; if (aid && a && b) await call("POST", "/associations/relations", { locationId: loc, associationId: aid, firstRecordId: a, secondRecordId: b }); }
   }
-  return { id, created, fields: Object.keys(props).length, skipped };
+  return { id, created, fields: Object.keys(props).length, skipped, dummies };
 }
 
 /** Sync that never breaks the action that triggered it; a failure is logged and can be retried by syncing again. */
