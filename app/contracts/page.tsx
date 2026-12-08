@@ -5,6 +5,7 @@ import { ghlClient, ghlConfigured } from "@/lib/server/ghl";
 import { syncRepliesOnce } from "@/lib/server/emails";
 import { syncInboxOnce } from "@/lib/server/inbox";
 import { AI_TYPES } from "@/lib/server/email-ai";
+import { DragCard, DropColumn } from "@/components/board-drag";
 import { CheckContract } from "@/components/check-contract";
 import { contractState } from "@/lib/deals/contract";
 import type { Row } from "@/types";
@@ -42,25 +43,26 @@ export default async function Contracts({ searchParams }: { searchParams: Promis
     const own = subs.filter((x) => x.deal_id === id);
     return { submission_id: `deal-${id}`, deal_id: id, merchant_id: deals.find((d) => d.deal_id === id)!.merchant_id, lender_name: own.length === 1 ? own[0].lender_name : "Funder not recorded",
       email_sent_date: own.map((x) => x.email_sent_date).filter(Boolean).sort()[0] ?? "", contract_status: m.funder_signed !== undefined ? "Signed" : "Not Sent", contract_signed_at: m.funder_signed ?? "", merchant_contract_status: m.merchant_signed !== undefined ? "Signed" : m.sent !== undefined ? "Sent" : "Not Sent",
-      merchant_contract_sent_at: m.sent ?? "", merchant_contract_signed_at: m.merchant_signed ?? "", updated_at: m.funder_signed ?? m.merchant_signed ?? m.sent ?? "" };
+      merchant_contract_sent_at: m.sent ?? "", merchant_contract_signed_at: m.merchant_signed ?? "", updated_at: m.funder_signed ?? m.merchant_signed ?? m.sent ?? "", board_stage: own.length === 1 ? own[0].board_stage ?? "" : "", board_note: own.length === 1 ? own[0].board_note ?? "" : "" };
   });
   const items = [...marked, ...subs.filter((x) => !marks.has(x.deal_id))].map((s: Row) => {
     const funder = s.contract_status || "Not Sent", merchant = s.merchant_contract_status || "Not Sent";
     // the newest email the funder (not the merchant) sent us about this card
     const reply = emails.filter((e) => e.direction === "received" && e.from_name === s.lender_name && (s.submission_id.startsWith("deal-") ? e.deal_id === s.deal_id : e.submission_id === s.submission_id)).sort((a, b) => (b.email_date ?? "").localeCompare(a.email_date ?? ""))[0];
-    return { s, funder, merchant, reply, col: colOf(funder, merchant, Boolean(reply)), merchantName: mname(s.merchant_id), amount: money(deals.find((d) => d.deal_id === s.deal_id)?.requested_amount) };
+    return { s, funder, merchant, reply, // where you dragged it wins while no signature step says otherwise
+      col: s.board_stage === "funder" && merchant === "Not Sent" ? "funder" as Col : colOf(funder, merchant, Boolean(reply) || s.board_stage === "replied"), merchantName: mname(s.merchant_id), amount: money(deals.find((d) => d.deal_id === s.deal_id)?.requested_amount) };
   }).filter((x) => !q || `${x.merchantName} ${x.s.lender_name} ${x.s.deal_id}`.toLowerCase().includes(q.toLowerCase()))
     .sort((a, b) => (b.s.updated_at ?? "").localeCompare(a.s.updated_at ?? ""));
 
   return <div className="dash"><AutoRefresh />
     <div className="dash-head"><h1>Contracts</h1></div>
     <div className="cb-bar">
-      <p className="fm-s">We request the contract from the <b>funder</b>. When the funder replies, the card moves to <b>Funder replied</b>. The funder sends it to the <b>merchant</b>. It is done when both have signed.</p>
+      <p className="fm-s">We request the contract from the <b>funder</b>. When the funder replies, the card moves to <b>Funder replied</b>. The funder sends it to the <b>merchant</b>. It is done when both have signed. Cards move when an email clearly says so, or you can drag them.</p>
       <CheckContract className="cb-go" /><form action="/contracts"><input name="q" defaultValue={q} placeholder="Search merchant, funder or deal…" className="input" /></form>
     </div>
-    <div className="cb-board">{COLS.map((c, i) => { const list = items.filter((x) => x.col === c.key); return <section key={c.key} className="cb-col">
+    <div className="cb-board">{COLS.map((c, i) => { const list = items.filter((x) => x.col === c.key); return <DropColumn key={c.key} stage={c.key}>
       <header><span className="cb-n">{i + 1}</span><div><b>{c.title}</b><small>{c.hint}</small></div><em>{list.length}</em></header>
-      <div className="cb-cards">{list.length ? list.map(({ s, funder, merchant, reply, merchantName, amount }) => <article key={s.submission_id} className="cb-c">
+      <div className="cb-cards">{list.length ? list.map(({ s, funder, merchant, reply, col, merchantName, amount }) => <DragCard key={s.submission_id} id={s.submission_id} stage={col}>
         <div className="cb-c1"><span className="cb-av">{initials(merchantName)}</span><div><Link href={`/deals/${encodeURIComponent(s.deal_id)}`}><b>{merchantName}</b></Link><small>{s.lender_name}{amount ? ` · ${amount}` : ""}</small></div></div>
         <div className="cb-sig">
           {/* emailing the funder from the deal already counts as sent to the funder */}
@@ -69,7 +71,8 @@ export default async function Contracts({ searchParams }: { searchParams: Promis
         </div>
         {reply && <p className="cb-reply"><b>{AI_TYPES[reply.ai_type as keyof typeof AI_TYPES] ?? "Reply"}:</b> {reply.ai_summary || (reply.body_text ?? "").slice(0, 100)}</p>}
         <div className="cb-f"><Link href="/emails" className="cb-l">Open conversation</Link>{!s.submission_id.startsWith("deal-") && funder !== "Not Sent" && merchant !== "Signed" && <CheckContract submissionId={s.submission_id} className="cb-l" />}</div>
-      </article>) : <div className="cb-empty">Nothing here</div>}</div>
-    </section>; })}</div>
+        {s.board_note && <p className="cb-note">{s.board_note}</p>}
+      </DragCard>) : <div className="cb-empty">Nothing here</div>}</div>
+    </DropColumn>; })}</div>
   </div>;
 }
