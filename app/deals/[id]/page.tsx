@@ -138,7 +138,7 @@ export default async function Deal({ params, searchParams }: { params: Promise<{
       </aside>
     </div>
 
-    <FunderMatches b2={d.funderMatches} alex={d.matches} setup={emailSetup} grid={{ lenders: criteriaGrid, params: Object.fromEntries(CRITERIA.map((c) => [c.key, dashParams[c.key] === undefined ? null : Number(dashParams[c.key])])) as Record<CriterionKey, number | null> }} />
+    <FunderMatches b2={d.funderMatches} b2Values={[m.credit_score, m.country ?? "", m.state, m.industry, m.entity_type ?? "", d.deal.requested_amount ?? ""]} alex={d.matches} setup={emailSetup} grid={{ lenders: criteriaGrid, params: Object.fromEntries(CRITERIA.map((c) => [c.key, dashParams[c.key] === undefined ? null : Number(dashParams[c.key])])) as Record<CriterionKey, number | null> }} />
 
     {(d.issues.length > 0 || d.reviews.some((r) => r.status === "open")) && <section className="dd-ws" id="needs-review"><Issues issues={d.issues} /><Reviews reviews={d.reviews} /></section>}
 
