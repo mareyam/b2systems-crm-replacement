@@ -4,6 +4,7 @@ import { requireSchema } from "@/lib/data/ready";
 import { audit } from "@/lib/server/audit";
 import { AppError, notFound } from "@/lib/server/errors";
 import { randomId } from "@/lib/ids";
+import { syncDealSubmissions } from "@/lib/server/ghl-submission";
 import { CONTRACT_EVENTS, STATUS_AFTER, contractState, nextEvent, type ContractEvent } from "@/lib/deals/contract";
 
 /** Records (or undoes) one contract event for a deal and moves the deal's status to match. Nothing is sent to anyone. */
@@ -22,5 +23,6 @@ export const POST = handle(async (req, ctx: { params: Promise<{ id: string }> })
   const status = undo ? (before ? STATUS_AFTER[before] : "underwriting") : STATUS_AFTER[event];
   await r.update("Deals", [{ id, set: { status, updated_at: now } }]);
   await r.create("Deal_Status_History", [{ history_id: randomId("HIS"), deal_id: id, merchant_id: deal.merchant_id, old_status: deal.status, new_status: status, changed_by: actor, changed_at: now, note: `Contract: ${event}${undo ? " undone" : ""}` }]);
+  await syncDealSubmissions(r, id);
   return { status };
 });
