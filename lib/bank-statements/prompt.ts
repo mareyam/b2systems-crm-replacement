@@ -11,4 +11,5 @@ export const PROMPT = `Extract this bank statement exactly as printed. The docum
 - daily_balances: the daily balance table, if printed.
 - running_balance only when printed on the transaction row.
 - Dates are YYYY-MM-DD, using the statement period to determine the year.
-- account_last4: last four digits only.`;
+- account_last4: last four digits only.
+- The file may be an account activity printout from online banking, not a monthly statement. Extract it the same way, including Pending rows (section "Pending"; if a pending row shows no date, use the date the printout was made). Leave period_start and period_end null when no period is printed.`;

@@ -86,11 +86,24 @@ async function processStatement(
   try {
     const stored = await files.put(filename, sha, data);
     const x = await extract(data, filename);
+    // a pending row often has no date printed: it gets the latest date in the file, and a warning
+    const latest = x.transactions.map((t) => t.date).filter((d): d is string => isDate(d)).sort().pop() ?? null;
+    let undated = 0;
+    for (const t of x.transactions) if (latest && !isDate(t.date) && /pending/i.test(`${t.section ?? ""} ${t.source_text}`)) { t.date = latest; t.section = "Pending"; undated++; }
     const { rows, errors, rejected } = normalise(x);
-    const last4 = x.account_last4?.replace(/\D/g, "").slice(-4) ?? "";
-    if (last4.length !== 4 || !isDate(x.period_start) || !isDate(x.period_end) || x.period_start > x.period_end)
-      throw new AppError("Could not read the account number or statement period, so nothing was saved. The PDF is stored; review it and reprocess.", 422);
-    if (!rows.length) throw new AppError(`No usable transactions were extracted. ${errors.slice(0, 5).join(" ")}`, 422);
+    if (undated) errors.push(`${undated} pending row(s) had no date: saved with ${latest}, the latest date in the file.`);
+    // Not every upload is a monthly statement (for example an account activity printout): take what is there and say what was missing.
+    const printed = x.account_last4?.replace(/\D/g, "").slice(-4) ?? "";
+    const last4 = printed.length === 4 ? printed : filename.match(/(?:\.\.\.|…|x{2,})(\d{4})(?!\d)/i)?.[1] ?? "0000";
+    if (last4 === "0000") errors.push("No account number found. Saved under account 0000: check which account this is.");
+    if (!isDate(x.period_start) || !isDate(x.period_end) || x.period_start > x.period_end) {
+      const dates = rows.map((t) => t.date!).sort();
+      if (dates.length) {
+        x.period_start = dates[0]; x.period_end = dates[dates.length - 1];
+        errors.push(`Not a full statement: no statement period printed, so the first and last transaction dates are used (${x.period_start} to ${x.period_end}). Check for missing money out and overlap with other statements.`);
+      }
+    }
+    if (!rows.length || !x.period_start || !x.period_end) throw new AppError(`No usable transactions were extracted. ${errors.slice(0, 5).join(" ")}`, 422);
 
     const now = new Date().toISOString();
     const short = merchantId.replace(/^MER-/, "");

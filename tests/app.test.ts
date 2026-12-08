@@ -83,8 +83,8 @@ describe("persistence and duplicate prevention", () => {
     expect(r.added).toBe(66); expect(r.warnings.join()).toMatch(/amount/); expect(r.reconciliation).toBe("FAIL");
   });
   it("records failed extractions as jobs", async () => {
-    const x = extraction("oct"); x.period_start = null;
-    await expect(ingest(x)).rejects.toThrow(/nothing was saved/);
+    const x = extraction("oct"); x.transactions = [];
+    await expect(ingest(x)).rejects.toThrow(/No usable transactions/);
     expect((await repo.list("Jobs"))[0].status).toBe("failed");
   });
   it("persists edits across a fresh repository, keeps originals, logs and detects conflicts", async () => {

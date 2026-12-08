@@ -49,12 +49,18 @@ export const replyOnly = (text: string) => { const t = plainText(text), i = t.se
  * Pulls the lenders' replies out of GoHighLevel into Emails. Every conversation we started is looked at; a reply is saved once
  * (its id comes from the GHL message id) and keeps the merchant, deal, lender and submission of the email it answers.
  */
+/** Email syncs wait for each other, so two of them never save the same message twice. */
+export function oneAtATime<T>(job: () => Promise<T>): Promise<T> {
+  const g = globalThis as { mailQueue?: Promise<unknown> }, next = (g.mailQueue ?? Promise.resolve()).then(job);
+  g.mailQueue = next.catch(() => {});
+  return next;
+}
 let running: Promise<number> | null = null, lastRun = 0;
 /** Runs one reply sync at a time and not more than every 20 seconds, so two page loads never save the same reply twice. */
 export function syncRepliesOnce(repo: DataStore, ghl: Parameters<typeof syncReplies>[1]): Promise<number> {
   if (running) return running;
   if (Date.now() - lastRun < 20_000) return Promise.resolve(0);
-  running = syncReplies(repo, ghl).finally(() => { running = null; lastRun = Date.now(); });
+  running = oneAtATime(() => syncReplies(repo, ghl)).finally(() => { running = null; lastRun = Date.now(); });
   return running;
 }
 

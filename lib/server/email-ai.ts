@@ -27,7 +27,9 @@ export const openaiReader: Reader = async (mail, list) => {
 
 /** Marks received emails that have no AI reading yet. A failure leaves them unmarked, to be tried next time. Never changes a deal's status. */
 export async function labelEmails(repo: DataStore, read: Reader = openaiReader, limit = 10) {
-  const todo = (await repo.list("Emails")).filter((e) => e.direction === "received" && !e.ai_type).slice(0, limit);
+  const all = await repo.list("Emails"), copies = (id: string) => all.filter((e) => e.email_id === id).length;
+  // a row saved twice cannot be edited in the sheet, so it is left alone
+  const todo = all.filter((e) => e.direction === "received" && !e.ai_type && copies(e.email_id) === 1).slice(0, limit);
   const set: { id: string; set: Record<string, string> }[] = [];
   for (const e of todo) {
     const r = await read({ from: e.from_email, to: [e.to_email], cc: [e.cc], subject: e.subject, text: e.body_text }, []);

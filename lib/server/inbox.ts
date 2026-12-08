@@ -1,7 +1,7 @@
 import type { DataStore } from "@/lib/data/store";
 import { stableId } from "@/lib/ids";
 import { toHtml } from "@/lib/outreach/template";
-import { replyOnly } from "./emails";
+import { oneAtATime, replyOnly } from "./emails";
 import { labelEmails, openaiReader, type Reader } from "./email-ai";
 
 /** Reads funder and merchant emails (including ones that CC us) from GoHighLevel conversations. Only emails that belong to one of our submissions are saved; the rest are ignored. */
@@ -99,10 +99,10 @@ let running: Promise<number> | null = null, lastRun = 0;
 export function syncInboxOnce(repo: DataStore): Promise<number> {
   if (running) return running;
   if (!inboxConfigured() || Date.now() - lastRun < 60_000) return Promise.resolve(0);
-  running = readConversations(repo).then(async (m) => {
+  running = oneAtATime(() => readConversations(repo).then(async (m) => {
     const read = process.env.OPENAI_API_KEY ? openaiReader : undefined, added = await saveMails(repo, m, ownAddresses(), read);
     if (read) await labelEmails(repo, read);
     return added;
-  }).finally(() => { running = null; lastRun = Date.now(); });
+  })).finally(() => { running = null; lastRun = Date.now(); });
   return running;
 }

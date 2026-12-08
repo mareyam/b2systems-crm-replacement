@@ -6,6 +6,7 @@ import { syncInboxOnce } from "@/lib/server/inbox";
 import { AI_TYPES } from "@/lib/server/email-ai";
 import { SendContract } from "@/components/send-contract";
 import { bytes, ghlLink } from "@/lib/emails/view";
+import { AutoRefresh } from "@/components/auto-refresh";
 import { ScrollEnd } from "@/components/scroll-end";
 import type { Row } from "@/types";
 
@@ -37,7 +38,7 @@ export default async function Emails({ searchParams }: { searchParams: Promise<{
   const submission = head?.submission_id ? await repo().get("Lender_Submissions", head.submission_id) : undefined;
   const original = head ? ghlLink(ghlConfig().locationId, head.provider_conversation_id) : "";
 
-  return <div className="inbox">
+  return <div className="inbox"><AutoRefresh />
     <aside className="ib-list"><h2>Emails</h2>
       {threads.length ? threads.map((t) => { const last = t.mail[t.mail.length - 1], name = who(last); return <Link key={t.id} href={`/emails?c=${encodeURIComponent(t.mail[0].email_id)}`} className={`ib-row${open?.id === t.id ? " on" : ""}`}>
         <span className="ib-av">{initials(name)}</span><span className="ib-t"><b>{name}</b><small>{plain(last).replace(/\s+/g, " ").slice(0, 80)}</small></span><time>{listTime(at(last))}</time></Link>; })
