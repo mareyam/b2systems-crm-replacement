@@ -17,10 +17,9 @@ const num = (v: unknown) => (v === "" || v === null || v === undefined || !Numbe
 const day = (v?: string) => (v && /^\d{4}-\d{2}-\d{2}/.test(v) ? v.slice(0, 10) : undefined);
 const text = (v: unknown) => (Array.isArray(v) ? v.join("\n") : String(v ?? "")).trim() || undefined;
 
-/** A unique stand-in for a refused phone or email. 555-01xx numbers and example.com are reserved for tests, so they reach nobody. */
+/** A unique stand-in for a refused email. example.com is reserved for tests, so it reaches nobody. Phones are never made up. */
 export function dummyFor(field: string, submissionId: string) {
   const n = [...`${submissionId}:${field}`].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
-  if (/phone/.test(field)) return `+1${["202", "212", "305", "312", "404", "415", "512", "602", "617", "702"][n % 10]}55501${String(Math.floor(n / 10) % 100).padStart(2, "0")}`;
   return /email/.test(field) ? `dummyemail${String(n % 10000).padStart(4, "0")}@example.com` : null;
 }
 
