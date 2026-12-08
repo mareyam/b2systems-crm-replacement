@@ -1,4 +1,3 @@
-import { ImapFlow } from "imapflow";
 import { simpleParser } from "mailparser";
 import type { DataStore } from "@/lib/data/store";
 import { stableId } from "@/lib/ids";
@@ -13,8 +12,8 @@ const low = (s: string) => s.trim().toLowerCase();
 const domain = (a: string) => low(a).split("@")[1] ?? "";
 
 /** The one submission an email belongs to, or null when none or more than one fits. The subject alone never decides. */
-export function matchEmail(mail: Mail, list: Candidate[]): Candidate | null {
-  const people = [mail.from, ...mail.to, ...mail.cc].map(low), words = `${mail.subject}\n${mail.text}`.toLowerCase();
+export function matchEmail(mail: Mail, list: Candidate[], own: string[] = []): Candidate | null {
+  const people = [mail.from, ...mail.to, ...mail.cc].map(low).filter((p) => !own.includes(p)), words = `${mail.subject}\n${mail.text}`.toLowerCase();
   const funder = (c: Candidate) => c.funderEmails.some((f) => people.some((p) => p === low(f) || (!PUBLIC.has(domain(f)) && domain(p) === domain(f))));
   const byEmail = (c: Candidate) => c.merchantEmails.some((m) => m && people.includes(low(m)));
   const byName = (c: Candidate) => c.merchant_name.length > 4 && words.includes(low(c.merchant_name));
@@ -37,7 +36,7 @@ export async function saveMails(repo: DataStore, mails: Mail[], ownAddresses: st
   let added = 0;
   for (const mail of mails) {
     if (own.includes(low(mail.from))) continue;
-    const c = matchEmail(mail, list);
+    const c = matchEmail(mail, list, own);
     if (!c) continue;
     const now = new Date().toISOString(), text = [mail.text.trim().slice(0, 20000), mail.files.length ? `Attached: ${mail.files.join(", ")}` : ""].filter(Boolean).join("\n\n");
     const n = await repo.create("Emails", [{ email_id: stableId("EML", "cc", mail.id), thread_id: `cc-${c.submission_id}`, direction: "received", status: "received", from_name: c.merchantEmails.map(low).includes(low(mail.from)) ? c.merchant_name : c.lender_name, from_email: mail.from, to_name: "", to_email: mail.to.join(", "), cc: mail.cc.join(", "), bcc: "", subject: mail.subject, body_text: text, body_html: toHtml(text),
@@ -48,24 +47,20 @@ export async function saveMails(repo: DataStore, mails: Mail[], ownAddresses: st
   return added;
 }
 
-export const inboxConfigured = () => Boolean(process.env.INBOX_EMAIL && process.env.INBOX_APP_PASSWORD);
+export const inboxConfigured = () => Boolean(process.env.INBOX_EMAIL && process.env.INBOX_REFRESH_TOKEN && process.env.GOOGLE_OAUTH_CLIENT_ID);
 
-/** The last 30 days of the inbox, read only: nothing is marked as read, moved or deleted. */
+/** The last 30 days of the inbox through the Gmail API with read-only permission: it cannot send, change or delete anything. */
 async function readInbox(): Promise<Mail[]> {
-  const client = new ImapFlow({ host: process.env.INBOX_HOST || "imap.gmail.com", port: 993, secure: true, auth: { user: process.env.INBOX_EMAIL!, pass: process.env.INBOX_APP_PASSWORD!.replace(/\s/g, "") }, logger: false, socketTimeout: 20_000 });
-  await client.connect();
+  const token = await fetch("https://oauth2.googleapis.com/token", { method: "POST", body: new URLSearchParams({ client_id: process.env.GOOGLE_OAUTH_CLIENT_ID!, client_secret: process.env.GOOGLE_OAUTH_CLIENT_SECRET!, refresh_token: process.env.INBOX_REFRESH_TOKEN!, grant_type: "refresh_token" }) }).then((r) => r.json());
+  if (!token.access_token) throw new Error(`Google sign-in for the inbox failed: ${token.error ?? "no token"}`);
+  const get = async (path: string) => { const r = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/${path}`, { headers: { Authorization: `Bearer ${token.access_token}` } }); const j = await r.json(); if (!r.ok) throw new Error(`Gmail said no (${r.status}): ${j.error?.message ?? ""}`); return j; };
+  const list = await get("messages?maxResults=100&q=" + encodeURIComponent("newer_than:30d in:inbox"));
   const out: Mail[] = [];
-  try {
-    const lock = await client.getMailboxLock("INBOX", { readOnly: true });
-    try {
-      const ids = (await client.search({ since: new Date(Date.now() - 30 * 864e5) }, { uid: true })) || [];
-      if (ids.length) for await (const m of client.fetch(ids.slice(-100), { source: true }, { uid: true })) {
-        const p = await simpleParser(m.source!);
-        const addresses = (v: unknown) => [v ?? []].flat().flatMap((a: any) => a.value ?? []).map((a: any) => a.address ?? "").filter(Boolean) as string[];
-        out.push({ id: p.messageId || `${process.env.INBOX_EMAIL}-${m.uid}`, from: addresses(p.from)[0] ?? "", to: addresses(p.to), cc: addresses(p.cc), subject: p.subject ?? "", text: p.text ?? "", date: (p.date ?? new Date()).toISOString(), files: p.attachments.map((a) => a.filename ?? "file") });
-      }
-    } finally { lock.release(); }
-  } finally { await client.logout().catch(() => {}); }
+  for (const { id } of (list.messages ?? []) as { id: string }[]) {
+    const p = await simpleParser(Buffer.from((await get(`messages/${id}?format=raw`)).raw, "base64url"));
+    const addresses = (v: unknown) => [v ?? []].flat().flatMap((a: any) => a.value ?? []).map((a: any) => a.address ?? "").filter(Boolean) as string[];
+    out.push({ id: p.messageId || id, from: addresses(p.from)[0] ?? "", to: addresses(p.to), cc: addresses(p.cc), subject: p.subject ?? "", text: p.text ?? "", date: (p.date ?? new Date()).toISOString(), files: p.attachments.map((a) => a.filename ?? "file") });
+  }
   return out;
 }
 
