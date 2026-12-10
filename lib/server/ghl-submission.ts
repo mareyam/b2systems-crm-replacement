@@ -2,7 +2,7 @@ import type { DataStore } from "@/lib/data/store";
 import { loadDeal } from "./deals";
 import { referenceData } from "./reference";
 import { effectiveCategory } from "@/lib/transactions/classify";
-import { contractState } from "@/lib/deals/contract";
+import { columnOf, ghlStatuses, withClickedSteps } from "@/lib/contracts-stages";
 import { parseAmount } from "@/lib/outreach/template";
 
 const KEY = "custom_objects.lender_submissions";
@@ -37,9 +37,10 @@ export async function submissionProperties(repo: DataStore, submissionId: string
   const lm = d.matches.find((x) => (x as unknown as { lender_id: string }).lender_id === sub.lender_key) as unknown as Record<string, unknown> | undefined;
   const received = emails.filter((e) => e.direction === "received").sort((a, b) => a.email_date.localeCompare(b.email_date));
   const has = u.months.length > 0, get = (name: string) => (has ? u.get(name) : null);
-  // contract marks are recorded per deal, so they are only copied when the deal has a single funder
-  const c = subs.length === 1 ? contractState(log as never, subs as never) : null;
-  const both = c?.merchant_signed !== undefined && c?.funder_signed !== undefined;
+  // the contract and funding statuses are the ones our contracts board shows for this card
+  const mine = withClickedSteps(subs, log.filter((l) => l.entity_type === "contract_tracking")).find((x) => x.submission_id === submissionId) ?? sub;
+  const col = columnOf(mine, await repo.find("Submission_Events", { submission_id: submissionId }), received.some((e) => e.from_name === sub.lender_name));
+  const status = ghlStatuses(mine, col);
   const props: Record<string, unknown> = {
     submission_id: submissionId, merchant_id: sub.merchant_id, funder_id: sub.lender_key, funding_deal_id: sub.deal_id,
     ghl_merchant_contact_id: sub.ghl_merchant_contact_id, ghl_funder_contact_id: sub.ghl_funder_contact_id, ghl_opportunity_id: sub.ghl_opportunity_id,
@@ -63,9 +64,7 @@ export async function submissionProperties(repo: DataStore, submissionId: string
     match_status: fm?.status ?? text(lm?.status), match_criteria_passed: text(fm?.met ?? lm?.requirements_met), match_criteria_failed: text(fm?.notMet ?? lm?.requirements_not_met), match_explanation: text(fm ? [...fm.notes, ...fm.missing.map((x) => `Missing: ${x}`)] : lm?.match_reasons), match_date: new Date().toISOString().slice(0, 10),
     submission_method: sent.length ? "Email (GoHighLevel)" : undefined, submission_recipient: last?.to_email, submission_subject: last?.subject, submission_email_body: last?.body, submission_email_message_id: last?.ghl_message_id, submission_sent_by: last?.sent_by, submission_sent_at: day(last?.sent_at),
     total_emails_sent: emails.filter((e) => e.direction !== "received" && e.status !== "failed").length, total_emails_received: received.length, funder_response_received: received.length ? "yes" : "no", last_funder_response_date: day(received.at(-1)?.email_date), funder_response_summary: text(received.at(-1)?.body_text),
-    overall_contract_status: c ? (both ? "fully_signed" : c.merchant_signed !== undefined || c.funder_signed !== undefined ? "partially_signed" : c.sent !== undefined ? "awaiting_merchant" : "not_started") : undefined,
-    funder_signature_status: c ? (c.funder_signed !== undefined ? "reported_signed" : "not_signed") : undefined, merchant_signature_status: c ? (c.merchant_signed !== undefined ? "reported_signed" : "not_signed") : undefined,
-    funder_signature_date: day(c?.funder_signed), merchant_signature_date: day(c?.merchant_signed), funder_contract_sent_date: day(c?.sent), fully_signed_status: c ? (both ? "yes" : "no") : undefined,
+    ...status, funder_signature_date: day(mine.contract_signed_at), merchant_signature_date: day(mine.merchant_contract_signed_at), funder_contract_sent_date: day(mine.merchant_contract_sent_at || mine.contract_sent_at),
     external_application_deal_id: sub.deal_id, external_application_submission_id: submissionId, record_source: "Underwriting app", last_synchronization_date: new Date().toISOString().slice(0, 10), synchronization_status: "Synced",
   };
   return { sub, props: Object.fromEntries(Object.entries(props).filter(([, v]) => v !== undefined && v !== null && v !== "")) };

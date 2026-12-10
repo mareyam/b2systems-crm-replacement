@@ -1,4 +1,5 @@
 import { syncPipeline } from "./pipeline";
+import { syncDealSubmissions } from "./ghl-submission";
 import type { DataStore } from "@/lib/data/store";
 import { stableId } from "@/lib/ids";
 import { toHtml } from "@/lib/outreach/template";
@@ -124,7 +125,7 @@ export function syncInboxOnce(repo: DataStore): Promise<number> {
     if (read) {
       await labelEmails(repo, read); await applyEmails(repo);
       // a decline, a funding or a first reply also moves the GoHighLevel pipeline
-      if ((await readDecisions(repo)) || added) for (const id of new Set((await repo.list("Lender_Submissions")).map((s) => s.deal_id))) await syncPipeline(repo, id);
+      if ((await readDecisions(repo)) || added) for (const id of new Set((await repo.list("Lender_Submissions")).map((s) => s.deal_id))) { await syncDealSubmissions(repo, id); await syncPipeline(repo, id); }
     }
     return added;
   })).finally(() => { running = null; lastRun = Date.now(); });

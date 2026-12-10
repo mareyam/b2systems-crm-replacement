@@ -1,4 +1,5 @@
 import { summarise } from "@/lib/submissions/model";
+import { contractState } from "@/lib/deals/contract";
 import type { Row } from "@/types";
 
 /** The columns of the contracts board. The GoHighLevel pipeline stages carry the same names. */
@@ -15,4 +16,24 @@ export function columnOf(s: Row, events: Row[], replied: boolean): Stage {
   if (merchant !== "Not Sent") return "merchant";
   if (s.board_stage === "funder") return "funder"; // dragged back by a person, while no signature step says otherwise
   return replied || s.board_stage === "replied" ? "replied" : "funder";
+}
+
+/** A deal whose steps were clicked on its page is shown from that history, so its one submission takes its signature marks from there. */
+export function withClickedSteps(subs: Row[], log: Row[]): Row[] {
+  const marks = log.length ? contractState(log as never) : {};
+  if (subs.length !== 1 || !Object.keys(marks).length) return subs;
+  return [{ ...subs[0], contract_status: marks.funder_signed !== undefined ? "Signed" : "Not Sent", merchant_contract_status: marks.merchant_signed !== undefined ? "Signed" : marks.sent !== undefined ? "Sent" : "Not Sent",
+    merchant_contract_sent_at: marks.sent ?? subs[0].merchant_contract_sent_at, merchant_contract_signed_at: marks.merchant_signed ?? subs[0].merchant_contract_signed_at, contract_signed_at: marks.funder_signed ?? subs[0].contract_signed_at }];
+}
+
+/** What GoHighLevel's status fields say for one submission, worked out from the same column our board shows. */
+export function ghlStatuses(s: Row, col: Stage) {
+  const merchantSigned = s.merchant_contract_status === "Signed", funderSigned = s.contract_status === "Signed", sent = Boolean(s.merchant_contract_sent_at || s.contract_sent_at || (s.merchant_contract_status && s.merchant_contract_status !== "Not Sent"));
+  const both = merchantSigned && funderSigned;
+  return {
+    contract_status: both ? "signed" : sent ? "sent" : "not_sent",
+    funding_status: col === "funded" ? "approved_funded" : col === "declined" ? "declined" : "pending",
+    overall_contract_status: both ? "fully_signed" : merchantSigned || funderSigned ? "partially_signed" : sent ? "awaiting_merchant" : col === "replied" ? "awaiting_funder" : "not_started",
+    funder_signature_status: funderSigned ? "reported_signed" : "not_signed", merchant_signature_status: merchantSigned ? "reported_signed" : "not_signed", fully_signed_status: both ? "yes" : "no",
+  };
 }
