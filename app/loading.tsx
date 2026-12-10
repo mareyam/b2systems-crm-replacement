@@ -1,1 +1,3 @@
-export default function Loading() { return <div className="empty">Loading…</div>; }
+import { PageSkeleton } from "@/components/page-skeleton";
+
+export default function Loading() { return <PageSkeleton />; }

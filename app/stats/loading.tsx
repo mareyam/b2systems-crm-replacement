@@ -1,1 +1,3 @@
-export default function Loading() { return <div role="status" style={{ padding: 60, textAlign: "center" }}>Reading the spreadsheet…</div>; }
+import { PageSkeleton } from "@/components/page-skeleton";
+
+export default function Loading() { return <PageSkeleton label="Reading the spreadsheet" />; }
