@@ -12,15 +12,17 @@ const isPdf = (f: File) => /\.pdf$/i.test(f.name) || f.type === "application/pdf
 export const OPEN_SUBMIT = "open-submit-deal";
 
 /** Uploads one deal's PDFs to an existing deal, one request per file, and reports progress per file. */
+async function uploadOne(dealId: string, items: Item[], i: number, set: (i: number, p: Partial<Item>) => void) {
+  set(i, { state: "working", msg: items[i].kind === "statement" ? "Uploading and reading…" : "Uploading…" });
+  try {
+    const form = new FormData(); form.set("file", items[i].file);
+    if (items[i].kind === "statement") { const r = await api<{ added: number; reconciliation: string; duplicate: boolean }>(`/api/deals/${encodeURIComponent(dealId)}/statements`, "POST", form); set(i, { state: "done", msg: r.duplicate ? "Already uploaded" : `${r.added} transactions · reconciliation ${r.reconciliation}` }); }
+    else { await api(`/api/deals/${encodeURIComponent(dealId)}/documents`, "POST", form); set(i, { state: "done", msg: "Stored with the deal" }); }
+  } catch (e) { set(i, { state: "failed", msg: e instanceof Error ? e.message : String(e) }); }
+}
+const finish = (dealId: string) => api<{ merchantName: string; status: string; note: string }>("/api/submit-deal", "PATCH", { dealId });
 async function uploadAll(dealId: string, items: Item[], set: (i: number, p: Partial<Item>) => void) {
-  for (let i = 0; i < items.length; i++) {
-    set(i, { state: "working", msg: items[i].kind === "statement" ? "Uploading and reading…" : "Uploading…" });
-    try {
-      const form = new FormData(); form.set("file", items[i].file);
-      if (items[i].kind === "statement") { const r = await api<{ added: number; reconciliation: string; duplicate: boolean }>(`/api/deals/${encodeURIComponent(dealId)}/statements`, "POST", form); set(i, { state: "done", msg: r.duplicate ? "Already uploaded" : `${r.added} transactions · reconciliation ${r.reconciliation}` }); }
-      else { await api(`/api/deals/${encodeURIComponent(dealId)}/documents`, "POST", form); set(i, { state: "done", msg: "Stored with the deal" }); }
-    } catch (e) { set(i, { state: "failed", msg: e instanceof Error ? e.message : String(e) }); }
-  }
+  for (let i = 0; i < items.length; i++) await uploadOne(dealId, items, i, set);
   return api<{ merchantName: string; status: string; note: string }>("/api/submit-deal", "PATCH", { dealId });
 }
 
@@ -33,10 +35,11 @@ const Drop = ({ title, hint, busy, onFiles, multiple = true }: { title: string; 
     <button className="sp-add" disabled={busy} onClick={() => ref.current?.click()}>Add Files</button></div>;
 };
 
-function FileList({ items, set, setItems, busy, locked }: { items: Item[]; set: (i: number, p: Partial<Item>) => void; setItems: (f: (l: Item[]) => Item[]) => void; busy: boolean; locked: boolean }) {
+function FileList({ items, set, setItems, busy, locked, retry }: { items: Item[]; set: (i: number, p: Partial<Item>) => void; setItems: (f: (l: Item[]) => Item[]) => void; busy: boolean; locked: boolean; retry?: (i: number) => void }) {
   if (!items.length) return null;
   return <ul className="sp-list">{items.map((it, i) => <li key={i} className={it.state}>{it.state === "working" ? <i className="spin" /> : it.state === "done" ? <i className="sp-mark ok">✓</i> : it.state === "failed" ? <i className="sp-mark no">!</i> : null}<div><b>{it.file.name}</b><small>{(it.file.size / 1048576).toFixed(1)} MB{it.msg ? ` · ${it.msg}` : busy ? " · Waiting" : ""}</small></div>
     <select value={it.kind} disabled={busy || locked} onChange={(e) => set(i, { kind: e.target.value as Kind })} aria-label="File type"><option value="statement">Bank statement</option><option value="application">Application</option></select>
+    {it.state === "failed" && retry && !busy && <button className="sp-retry" onClick={() => retry(i)}>Retry</button>}
     {!busy && !locked && <button aria-label="Remove" onClick={() => setItems((l) => l.filter((_, j) => j !== i))}>✕</button>}</li>)}</ul>;
 }
 
@@ -71,7 +74,7 @@ const Sect = ({ children }: { children: ReactNode }) => <div className="fs"><spa
 function FormTab({ onClose, refresh }: { onClose: () => void; refresh: () => void }) {
   const [m, setM] = useState({ trade: "", legal: "", entity: "", inc: "", industry: "", tax: "", itin: false, phone: "", email: "", website: "", street: "", city: "", state: "", zip: "", country: "United States", home: "", amount: "", purpose: "" });
   const [aps, setAps] = useState<Ap[]>([blankAp()]);
-  const { items, setItems, add, set, err, setErr } = useItems(); const [busy, setBusy] = useState(false), [done, setDone] = useState<Done | null>(null);
+  const { items, setItems, add, set, err, setErr } = useItems(); const [busy, setBusy] = useState(false), [done, setDone] = useState<Done | null>(null), [dealId, setDealId] = useState("");
   const M = (k: keyof typeof m) => ({ value: m[k] as string, onChange: (e: { target: { value: string } }) => setM({ ...m, [k]: e.target.value }) });
   const A = (i: number, k: keyof Ap) => ({ value: aps[i][k] as string, onChange: (e: { target: { value: string } }) => setAps((l) => l.map((x, j) => (j === i ? { ...x, [k]: e.target.value } : x))) });
   const stateOpts = <><option value="">State/region</option>{US_STATES.map(([c, n]) => <option key={c} value={c}>{n}</option>)}</>;
@@ -89,9 +92,16 @@ function FormTab({ onClose, refresh }: { onClose: () => void; refresh: () => voi
         street: m.street, city: m.city, state: m.state, zip: m.zip, country: m.country, home_based: m.home,
         applicants: aps.map((a) => ({ first_name: a.first_name, last_name: a.last_name, email: a.email, phone: a.phone, role: a.role, date_of_birth: a.dob, ownership_pct: a.own, credit_score: a.credit, tax_id_last4: last4(a.tax), street_address: a.street, city: a.city, state: a.state, zip: a.zip, country: a.country })),
       });
+      setDealId(deal_id);
       if (m.amount.trim() || m.purpose.trim()) await api(`/api/deals/${encodeURIComponent(deal_id)}/request`, "PATCH", { requested_amount: m.amount, use_of_funds: m.purpose });
       const fin = await uploadAll(deal_id, items, set); setDone({ dealId: deal_id, name: m.legal, status: fin.status, note: fin.note }); refresh();
     } catch (e) { setErr(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
+  }
+  // a file that was refused is sent again on its own: the deal and the other files stay as they are
+  async function retry(i: number) {
+    setBusy(true); setErr("");
+    try { await uploadOne(dealId, items, i, set); const fin = await finish(dealId); setDone({ dealId, name: m.legal, status: fin.status, note: fin.note }); refresh(); }
+    catch (e) { setErr(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
   }
   return <>
     <div className="sp-fund"><b>Funding request</b><small>These fill in the email to funders. You can still change them there.</small>
@@ -100,7 +110,7 @@ function FormTab({ onClose, refresh }: { onClose: () => void; refresh: () => voi
         <label className="wide"><span>Use of funds</span><input {...M("purpose")} placeholder="Equipment, payroll, inventory..." /></label></div></div>
     <Sect>BANK STATEMENTS</Sect>
     <Drop title="Upload bank statements" hint="Upload one or more bank statement PDFs covering at least 3 consecutive months." busy={busy} onFiles={(f) => add(f)} />
-    <FileList items={items} set={set} setItems={setItems} busy={busy} locked={!!done} />
+    <FileList items={items} set={set} setItems={setItems} busy={busy} locked={!!done} retry={dealId ? retry : undefined} />
     <Sect>MERCHANT</Sect>
     <div className="fg">
       <Field label="Trade name (DBA)" req wide><input {...M("trade")} /></Field><Field label="Legal name" req wide><input {...M("legal")} /></Field>
