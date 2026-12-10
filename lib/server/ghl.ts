@@ -7,7 +7,9 @@ export const ghlConfigured = () => { const c = ghlConfig(); return !!(c.token &&
 
 export interface Ghl {
   upsertContact(i: { email: string; name: string; companyName: string; tags: string[]; standard?: Record<string, string>; customFields?: { id: string; field_value: string }[] }): Promise<{ id: string; isNew?: boolean }>;
-  sendEmail(i: { contactId: string; to: string; subject: string; html: string; from: string }): Promise<{ conversationId: string; messageId: string }>;
+  sendEmail(i: { contactId: string; to: string; subject: string; html: string; from: string; attachments?: string[] }): Promise<{ conversationId: string; messageId: string }>;
+  /** Puts a file in the account's media storage and gives back the link an email can attach. */
+  uploadFile(name: string, data: Buffer, mime: string): Promise<{ url: string }>;
   /** What GoHighLevel did with the email after accepting it ("failed" comes with the reason). Unknown when it cannot be read. */
   /** The merchant contact: updated by its saved id, or upserted (GoHighLevel matches on email or phone). Custom fields are given by GHL field id. */
   upsertMerchantContact(i: { id: string; standard: Record<string, string>; customFields: { id: string; field_value: string }[]; tags: string[] }): Promise<{ id: string }>;
@@ -86,9 +88,17 @@ export function ghlClient(doFetch: typeof fetch = fetch, cfg = ghlConfig()): Ghl
       const ours = new Set((d.folders ?? []).filter((f) => FOLDERS.includes(f.name as never)).map((f) => f.id));
       return Object.fromEntries((d.fields ?? []).filter((f) => f.parentId && ours.has(f.parentId)).map((f) => [f.name, f.id]));
     },
+    async uploadFile(name, data, mime) {
+      const form = new FormData();
+      form.set("file", new Blob([new Uint8Array(data)], { type: mime }), name); form.set("hosted", "false"); form.set("locationId", cfg.locationId);
+      const res = await doFetch(`${BASE}/medias/upload-file`, { method: "POST", headers: { Authorization: `Bearer ${cfg.token}`, Version: "2021-07-28", Accept: "application/json" }, body: form });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok || !d?.url) throw new AppError(`GoHighLevel did not accept the file ${name} (${res.status}): ${String(d?.message ?? "").slice(0, 200)}`, 502);
+      return { url: String(d.url) };
+    },
     async sendEmail(i) {
       // POST /conversations/messages needs type, contactId and status; the Conversations API uses version 2021-04-15
-      const d = await call("/conversations/messages", { type: "Email", status: "pending", contactId: i.contactId, emailTo: i.to, emailFrom: cfg.senderName ? `${cfg.senderName} <${i.from}>` : i.from, subject: i.subject, html: i.html }, "2021-04-15");
+      const d = await call("/conversations/messages", { type: "Email", status: "pending", contactId: i.contactId, emailTo: i.to, emailFrom: cfg.senderName ? `${cfg.senderName} <${i.from}>` : i.from, subject: i.subject, html: i.html, ...(i.attachments?.length ? { attachments: i.attachments } : {}) }, "2021-04-15");
       return { conversationId: String(d?.conversationId ?? ""), messageId: String(d?.messageId ?? d?.emailMessageId ?? "") };
     },
     async inboundEmails(conversationId) {

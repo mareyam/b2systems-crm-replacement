@@ -57,7 +57,7 @@ describe("GoHighLevel client", () => {
 
 describe("sending to a lender", () => {
   let repo: Repository; const sent: unknown[] = [];
-  const fake = (fail = false, after: { status: string; error: string } | null = { status: "sent", error: "" }): Ghl => ({ upsertMerchantContact: async () => ({ id: "MC1" }), findOpportunity: async () => [], inboundEmails: async () => [], createContract: async () => ({ documentId: "D" }), setContactFields: async () => undefined, contract: async () => null, sendContract: async () => undefined, moveOpportunity: async () => undefined, pipeline: async () => null, createOpportunity: async () => ({ id: "O1" }), updateOpportunity: async () => undefined, customFieldIds: async () => ({}), emailStatus: async () => after, upsertContact: async (i) => { if (fail) throw new Error("GoHighLevel said no (401): bad token"); sent.push(["contact", i.email, i.tags]); return { id: "C9" }; }, sendEmail: async (i) => { sent.push(["email", i.to, i.subject]); return { conversationId: "V9", messageId: "M9" }; } });
+  const fake = (fail = false, after: { status: string; error: string } | null = { status: "sent", error: "" }): Ghl => ({ upsertMerchantContact: async () => ({ id: "MC1" }), findOpportunity: async () => [], inboundEmails: async () => [], createContract: async () => ({ documentId: "D" }), setContactFields: async () => undefined, contract: async () => null, sendContract: async () => undefined, moveOpportunity: async () => undefined, pipeline: async () => null, createOpportunity: async () => ({ id: "O1" }), updateOpportunity: async () => undefined, customFieldIds: async () => ({}), emailStatus: async () => after, upsertContact: async (i) => { if (fail) throw new Error("GoHighLevel said no (401): bad token"); sent.push(["contact", i.email, i.tags]); return { id: "C9" }; }, uploadFile: async (n) => ({ url: `https://files.example/${n}` }), sendEmail: async (i) => { sent.push(["email", i.to, i.subject]); return { conversationId: "V9", messageId: "M9" }; } });
   const input = { dealId: "D1", lenderKey: "FND-KAPITUS", lenderName: "Kapitus", group: "b2" as const, to: "deals@kapitus.com", subject: "Funding request", body: "Hello\nAll good", actor: "tester" };
   beforeEach(async () => { repo = new Repository(localSheetsClient(null, undefined), 0); await repo.setupSchema(); sent.length = 0; await repo.create("Merchants", [{ merchant_id: "M1", legal_name: "ACME LLC", created_at: "", updated_at: "" }]); await repo.create("Applicants", [{ applicant_id: "A1", merchant_id: "M1", first_name: "Sam", last_name: "Lee", email: "sam@acme.com", role: "Owner", ownership_pct: "100", created_at: "", updated_at: "" }]); await repo.create("Deals", [{ deal_id: "D1", merchant_id: "M1", status: "processing", created_at: "", updated_at: "" }]); });
 
@@ -79,6 +79,19 @@ describe("sending to a lender", () => {
     await expect(sendOutreach(repo, fake(true), "me@x.com", input)).rejects.toThrow(/bad token/);
     expect(await repo.find("Lender_Outreach", { deal_id: "D1" })).toMatchObject([{ status: "failed", error: expect.stringContaining("bad token") }]);
     await sendOutreach(repo, fake(), "me@x.com", input); // a failed try does not block a retry
+  });
+  it("attaches every bank statement of the deal, each file once, and sends nothing if one cannot be attached", async () => {
+    await repo.create("Statements", [
+      { statement_id: "S1", deal_id: "D1", pdf_filename: "jan.pdf", drive_file_id: "f1", file_sha256: "aa" }, { statement_id: "S2", deal_id: "D1", pdf_filename: "feb.pdf", drive_file_id: "f2", file_sha256: "bb" },
+      { statement_id: "S3", deal_id: "D1", pdf_filename: "feb copy.pdf", drive_file_id: "f3", file_sha256: "bb" }, { statement_id: "S4", deal_id: "OTHER", pdf_filename: "other.pdf", drive_file_id: "f4", file_sha256: "cc" }] as never);
+    const store = { put: async () => ({ id: "", link: "" }), get: async (id: string) => Buffer.from(id) };
+    const mails: { attachments?: string[] }[] = [], g = { ...fake(), sendEmail: async (i: { attachments?: string[] }) => { mails.push(i); return { conversationId: "V9", messageId: "M9" }; } } as Ghl;
+    await sendOutreach(repo, g, "me@x.com", input, store);
+    expect(mails[0].attachments).toEqual(["https://files.example/jan.pdf", "https://files.example/feb.pdf"]);
+    expect(await repo.find("Email_Attachments", {})).toHaveLength(2);
+    const broken = { ...g, uploadFile: async () => { throw new Error("no space"); } } as Ghl;
+    await expect(sendOutreach(repo, broken, "me@x.com", { ...input, resend: true }, store)).rejects.toThrow(/NOT sent.*jan\.pdf/);
+    expect(mails).toHaveLength(1);
   });
   it("does not call an email sent when GoHighLevel fails it afterwards", async () => {
     await expect(sendOutreach(repo, fake(false, { status: "failed", error: "Configured email service is expired" }), "me@x.com", input)).rejects.toThrow(/could not send.*email service is expired/);

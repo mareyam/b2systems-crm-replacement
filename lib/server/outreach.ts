@@ -10,6 +10,7 @@ import { referenceData } from "./reference";
 import { upsertDealOpportunity } from "./ghl-opportunity";
 import { AppError, notFound } from "./errors";
 import { ghlConfig, type Ghl } from "./ghl";
+import type { FileStore } from "@/lib/google-drive/drive";
 
 export interface OutreachInput { dealId: string; lenderKey: string; lenderName: string; group: "b2" | "alex"; to: string; subject: string; body: string; resend?: boolean; actor: string }
 
@@ -42,7 +43,13 @@ async function lenderContact(repo: DataStore, ghl: Ghl, i: OutreachInput, to: st
  * Sends one request email to one lender through GoHighLevel, after the person pressed Send, and records it either way.
  * The lender becomes (or updates) a GoHighLevel contact tagged "Lender", so the reply lands in the same conversation.
  */
-export async function sendOutreach(repo: DataStore, ghl: Ghl, from: string, i: OutreachInput) {
+/** The bank statements uploaded with the deal, each file once. */
+export async function dealStatements(repo: DataStore, dealId: string) {
+  const seen = new Set<string>();
+  return (await repo.find("Statements", { deal_id: dealId })).filter((s) => { const k = s.file_sha256 || s.drive_file_id; if (!s.drive_file_id || !k || seen.has(k)) return false; seen.add(k); return true; });
+}
+
+export async function sendOutreach(repo: DataStore, ghl: Ghl, from: string, i: OutreachInput, store?: FileStore) {
   await requireSchema(repo);
   const deal = await repo.get("Deals", i.dealId); if (!deal) throw notFound("Deal");
   const to = i.to.trim(), subject = i.subject.trim(), body = i.body.trim();
@@ -58,7 +65,14 @@ export async function sendOutreach(repo: DataStore, ghl: Ghl, from: string, i: O
     const merchantContact = await syncMerchantContact(repo, ghl, deal.merchant_id, { contract_lender_name: i.lenderName, contract_lender_email: to }).catch((e) => { console.error("merchant contact sync failed", e instanceof Error ? e.message : e); return null; });
     // the lender is also a contact (tagged "Lender"), so the email goes out and the reply lands in its own conversation
     const contact = await lenderContact(repo, ghl, i, to, deal.merchant_id, merchantContact && "id" in merchantContact ? merchantContact.id : "");
-    const sent = await ghl.sendEmail({ contactId: contact.id, to, subject, html: toHtml(body), from });
+    // every bank statement uploaded with the deal goes with the email; if one cannot be attached nothing is sent, so a funder never gets a file-less request
+    const stmts = store ? await dealStatements(repo, i.dealId) : [], urls: string[] = [];
+    for (const s of stmts) {
+      const name = (s.pdf_filename || `${s.statement_id}.pdf`).replace(/[^\w.\- ]+/g, "_");
+      try { urls.push((await ghl.uploadFile(name, await store!.get(s.drive_file_id), "application/pdf")).url); }
+      catch (e) { throw new AppError(`The email was NOT sent: the bank statement "${s.pdf_filename}" could not be attached (${e instanceof Error ? e.message : e}). Try again.`, 502); }
+    }
+    const sent = await ghl.sendEmail({ contactId: contact.id, to, subject, html: toHtml(body), from, attachments: urls });
     // GoHighLevel accepts the message first and may fail it a moment later (for example an expired email service), so look at the result
     let after = await ghl.emailStatus(sent.messageId);
     for (let k = 0; k < 3 && (!after || !after.status || after.status === "pending"); k++) { await new Promise((r) => setTimeout(r, 1200)); after = await ghl.emailStatus(sent.messageId); }
@@ -66,7 +80,9 @@ export async function sendOutreach(repo: DataStore, ghl: Ghl, from: string, i: O
     await repo.create("Lender_Outreach", [{ ...row, status: "sent", ghl_contact_id: contact.id, ghl_conversation_id: sent.conversationId, ghl_message_id: sent.messageId, error: "" }]);
     // the email really went out: put the deal in the b2system pipeline (a problem here must not undo the send)
     if (merchantContact && "id" in merchantContact) await upsertDealOpportunity(repo, ghl, i.dealId, merchantContact.id).catch((e) => console.error("opportunity sync failed", e instanceof Error ? e.message : e));
-    await recordOutreachEmail(repo, { ...row, status: "sent", ghl_conversation_id: sent.conversationId, ghl_message_id: sent.messageId, error: "" }, from).catch((e) => console.error("email record failed", e));
+    const rec = await recordOutreachEmail(repo, { ...row, status: "sent", ghl_conversation_id: sent.conversationId, ghl_message_id: sent.messageId, error: "" }, from).catch((e) => { console.error("email record failed", e); return null; });
+    // the Emails page lists what went with the email
+    if (rec && stmts.length) await repo.create("Email_Attachments", stmts.map((s) => ({ attachment_id: stableId("ATT", rec.email_id, s.statement_id), email_id: rec.email_id, filename: s.pdf_filename, mime_type: "application/pdf", size_bytes: "", kind: "bank statement", statement_id: s.statement_id, drive_file_id: s.drive_file_id, drive_link: s.drive_link, created_at: new Date().toISOString() }))).catch((e) => console.error("attachments not recorded", e instanceof Error ? e.message : e));
     // remember the GoHighLevel ids on this lender submission (only empty cells are filled)
     const subId = stableId("SUB", i.dealId, i.lenderKey), sub = await repo.get("Lender_Submissions", subId);
     if (sub) {

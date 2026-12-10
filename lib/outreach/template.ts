@@ -5,6 +5,8 @@ export interface EmailContext {
   months: string[]; monthlyRevenue: number | null; avgDailyBalance: number | null; nsfCount: number | null; negativeDays: number | null;
   positions: { name: string; payment: number; frequency: string; monthly: number }[];
   senderName: string;
+  /** How many bank statements go with the email. */
+  attached?: number;
 }
 
 const usd = (n: number) => `$${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -53,7 +55,7 @@ export function buildEmail(c: EmailContext, lender: string, fill: EmailFill = {}
     `- Amount requested: ${fill.amount?.trim() || "[add amount]"}`,
     `- Use of funds: ${fill.purpose?.trim() || "[add purpose]"}`,
     "",
-    "The application and bank statements are ready. Reply here and we will send them.",
+    c.attached ? `The bank statements (${c.attached} PDF${c.attached === 1 ? "" : "s"}) are attached to this email.` : "The application and bank statements are ready. Reply here and we will send them.",
     "",
     "Thank you,",
     name,

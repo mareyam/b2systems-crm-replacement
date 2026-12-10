@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { api } from "./client";
 import { buildEmail, hasPlaceholder, validEmail, type EmailContext } from "@/lib/outreach/template";
 
-export interface EmailSetup { dealId: string; requested: string; purpose: string; ctx: EmailContext; from: string; configured: boolean; sent: Record<string, { at: string; to: string }> }
+export interface EmailSetup { dealId: string; attachments: string[]; requested: string; purpose: string; ctx: EmailContext; from: string; configured: boolean; sent: Record<string, { at: string; to: string }> }
 export interface EmailTarget { group: "b2" | "alex"; lenderKey: string; lenderName: string; emails: string[]; portal: string }
 const store = { get: (k: string) => { try { return localStorage.getItem(k) ?? ""; } catch { return ""; } }, set: (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* ignore */ } } };
 
@@ -51,6 +51,7 @@ export function EmailButton({ setup, target }: { setup: EmailSetup; target: Emai
         </div>
         <label className="em-sub"><span>Subject</span><input value={subject} onChange={(e) => setEdited({ subject: e.target.value, body })} aria-label="Subject" /></label>
         <textarea value={body} onChange={(e) => setEdited({ subject, body: e.target.value })} aria-label="Message" />
+        <div className="em-att" aria-label="Attachments"><span>Attached</span>{setup.attachments.length ? setup.attachments.map((n) => <b key={n} title={n}>📎 {n}</b>) : <em>No bank statements: none were uploaded with this deal.</em>}</div>
         {edited && <p className="em-note">You edited the message by hand, so the three boxes no longer change it. <button className="em-link" onClick={() => setEdited(null)}>Use the template again</button></p>}
         {err && <p className="em-err">{err}</p>}
         <div className="em-f"><span className="em-note">{blocked || `Send writes to ${to.trim()} now.`}</span><button className="em-cancel" onClick={() => setOpen(false)} disabled={busy}>Cancel</button><button className="em-send" onClick={send} disabled={busy || !!blocked}>{busy ? "Sending…" : "Send email"}</button></div></div>}
