@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ClickRow } from "@/components/click-row";
 import { repo } from "@/lib/server/context";
 import { STAGES, isClosed, isMerged, stageOf } from "@/lib/deals/pipeline";
 import type { Deal, Merchant } from "@/types";
@@ -26,7 +27,7 @@ export default async function Deals({ searchParams }: { searchParams: Promise<{ 
     <h1 className="dd-h1">Deals</h1>
     <BoardFilters stages={STAGES.map((s) => ({ key: s.key, label: s.label }))} status={status} scope={scope} sort={sort} view={view} q={q} />
     {view === "table" ? <div className="dtable"><table><thead><tr><th>Merchant</th><th>Applicant</th><th>Stage</th><th>Status</th><th>Created at</th><th /></tr></thead><tbody>
-      {deals.map((d) => { const m = merchants.get(d.merchant_id); const nm = m?.legal_name ?? d.merchant_id; return <tr key={d.deal_id}><td><Link href={`/deals/${d.deal_id}`} className="mcell"><span className="av">{nm.charAt(0)}</span><span><b>{nm}</b><small>{d.deal_id}</small></span></Link></td><td>{m?.owner || "—"}</td><td>{stageOf(d.status).label}</td><td><span className="pill"><i />{d.status || "unset"}</span></td><td>{d.created_at ? new Date(d.created_at).toLocaleDateString("en-US") : "—"}</td><td><DeleteDeal id={d.deal_id} name={nm} /></td></tr>; })}
+      {deals.map((d) => { const m = merchants.get(d.merchant_id); const nm = m?.legal_name ?? d.merchant_id; return <ClickRow key={d.deal_id} href={`/deals/${d.deal_id}`}><td><Link href={`/deals/${d.deal_id}`} className="mcell"><span className="av">{nm.charAt(0)}</span><span><b>{nm}</b><small>{d.deal_id}</small></span></Link></td><td>{m?.owner || "—"}</td><td>{stageOf(d.status).label}</td><td><span className="pill"><i />{d.status || "unset"}</span></td><td>{d.created_at ? new Date(d.created_at).toLocaleDateString("en-US") : "—"}</td><td><DeleteDeal id={d.deal_id} name={nm} /></td></ClickRow>; })}
       </tbody></table>{!deals.length && <div className="dempty">No deals found</div>}</div>
     : <div className="board">{STAGES.map((st) => { const col = deals.filter((d) => stageOf(d.status).key === st.key); return <div className="bcol" key={st.key}>
         <div className="bhead"><span><i style={{ background: st.dot }} />{st.label}</span><em>{col.length}</em></div>

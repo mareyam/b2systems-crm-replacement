@@ -1,3 +1,4 @@
+import { after } from "next/server";
 import { effectiveCategory } from "@/lib/transactions/classify";
 import { ManualReview } from "@/components/manual-review";
 import { AI_TYPES } from "@/lib/server/email-ai";
@@ -80,7 +81,8 @@ export default async function Deal({ params, searchParams }: { params: Promise<{
   const criteriaGrid = lenderLimits((await criteriaSheet()).criteria);
   const ghl = ghlConfig();
   const outreach = (await repo().find("Lender_Outreach", { deal_id: d.deal.deal_id }).catch(() => [])).filter((r) => r.status === "sent").sort((a, b) => a.sent_at.localeCompare(b.sent_at));
-  await syncInboxOnce(repo()).catch((e) => console.error("inbox sync failed", e instanceof Error ? e.message : e));
+  // new mail is read after the page is sent, so opening a deal never waits for GoHighLevel or the AI
+  after(() => syncInboxOnce(repo()).catch((e) => console.error("inbox sync failed", e instanceof Error ? e.message : e)));
   const ccMails = (await repo().find("Emails", { deal_id: d.deal.deal_id }).catch(() => [])).filter((e) => e.direction === "received").sort((a, b) => a.email_date.localeCompare(b.email_date));
   const emailSetup = { dealId: d.deal.deal_id, requested: d.deal.requested_amount ?? "", purpose: d.deal.use_of_funds ?? "", from: ghl.from, configured: ghlConfigured(), sent: Object.fromEntries(outreach.map((r) => [r.lender_key, { at: r.sent_at, to: r.to_email }])),
     ctx: { legalName: m.legal_name, tradeName: m.trade_name ?? "", industry: m.industry, city: m.city ?? "", state: m.state, tibYears: m.time_in_business_months ? Number(m.time_in_business_months) / 12 : null, owner: m.owner, creditScore: m.credit_score,
