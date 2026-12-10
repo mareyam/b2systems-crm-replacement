@@ -4,6 +4,7 @@ import { repo } from "@/lib/server/context";
 import { STAGES, isClosed, isMerged, stageOf } from "@/lib/deals/pipeline";
 import type { Deal, Merchant } from "@/types";
 import { BoardFilters } from "@/components/board-filters";
+import { DealsBoard } from "@/components/deals-board";
 import { DeleteDeal } from "@/components/delete-deal";
 
 const days = (iso: string) => { const t = Date.parse(iso); return Number.isFinite(t) ? Math.max(0, Math.floor((Date.now() - t) / 864e5)) : null; };
@@ -29,13 +30,6 @@ export default async function Deals({ searchParams }: { searchParams: Promise<{ 
     {view === "table" ? <div className="dtable"><table><thead><tr><th>Merchant</th><th>Applicant</th><th>Stage</th><th>Status</th><th>Created at</th><th /></tr></thead><tbody>
       {deals.map((d) => { const m = merchants.get(d.merchant_id); const nm = m?.legal_name ?? d.merchant_id; return <ClickRow key={d.deal_id} href={`/deals/${d.deal_id}`}><td><Link href={`/deals/${d.deal_id}`} className="mcell"><span className="av">{nm.charAt(0)}</span><span><b>{nm}</b><small>{d.deal_id}</small></span></Link></td><td>{m?.owner || "—"}</td><td>{stageOf(d.status).label}</td><td><span className="pill"><i />{d.status || "unset"}</span></td><td>{d.created_at ? new Date(d.created_at).toLocaleDateString("en-US") : "—"}</td><td><DeleteDeal id={d.deal_id} name={nm} /></td></ClickRow>; })}
       </tbody></table>{!deals.length && <div className="dempty">No deals found</div>}</div>
-    : <div className="board">{STAGES.map((st) => { const col = deals.filter((d) => stageOf(d.status).key === st.key); return <div className="bcol" key={st.key}>
-        <div className="bhead"><span><i style={{ background: st.dot }} />{st.label}</span><em>{col.length}</em></div>
-        {col.length ? col.map((d) => { const m = merchants.get(d.merchant_id); const nm = m?.legal_name ?? d.merchant_id; const n = days(lastChange.get(d.deal_id) || d.updated_at || d.created_at); const closed = isClosed(d.status); return <div className="bwrap" key={d.deal_id}><Link href={`/deals/${d.deal_id}`} className="bcard">
-          <div className="bm"><span className="av">{nm.charAt(0)}</span><span><small>Merchant</small><b>{nm}</b><small>{m?.state || "—"}</small></span></div>
-          <div className="btags">{m?.owner && <span className="tag">{m.owner}</span>}{!closed && <span className="tag act">Action required</span>}</div>
-          <div className="bdays">{n === null ? "—" : `${n} day${n === 1 ? "" : "s"} in this stage`}</div></Link><DeleteDeal id={d.deal_id} name={nm} /></div>; })
-          : <div className="bempty"><b>No deals</b><span>Nothing currently matches this stage.</span></div>}
-      </div>; })}</div>}
+    : <DealsBoard columns={STAGES.map((s) => ({ key: s.key, label: s.label, dot: s.dot }))} cards={deals.map((d) => { const m = merchants.get(d.merchant_id); return { id: d.deal_id, name: m?.legal_name ?? d.merchant_id, state: m?.state ?? "", owner: m?.owner ?? "", closed: isClosed(d.status), days: days(lastChange.get(d.deal_id) || d.updated_at || d.created_at), stage: stageOf(d.status).key, updatedAt: d.updated_at ?? "" }; })} />}
   </div>;
 }
