@@ -22,7 +22,7 @@ async function uploadOne(dealId: string, items: Item[], i: number, set: (i: numb
 }
 const finish = (dealId: string) => api<{ merchantName: string; status: string; note: string }>("/api/submit-deal", "PATCH", { dealId });
 async function uploadAll(dealId: string, items: Item[], set: (i: number, p: Partial<Item>) => void) {
-  for (let i = 0; i < items.length; i++) await uploadOne(dealId, items, i, set);
+  for (let i = 0; i < items.length; i++) if (items[i].state !== "done") await uploadOne(dealId, items, i, set); // only what has not gone through yet
   return api<{ merchantName: string; status: string; note: string }>("/api/submit-deal", "PATCH", { dealId });
 }
 
@@ -85,13 +85,14 @@ function FormTab({ onClose, refresh }: { onClose: () => void; refresh: () => voi
     aps.forEach((a, i) => { for (const [k, v] of [["First name", a.first_name], ["Last name", a.last_name], ["Date of birth", a.dob], ["Ownership %", a.own], ["Credit score", a.credit], ["Personal tax ID", a.tax], ["Street address", a.street], ["City", a.city], ["State", a.state], ["ZIP code", a.zip]] as const) if (!v.trim()) miss.push(`Applicant ${i + 1}: ${k}`); });
     if (!items.some((x) => x.kind === "statement")) miss.push("Bank statements");
     if (miss.length) { setErr(`Required: ${miss.slice(0, 6).join(", ")}${miss.length > 6 ? ` and ${miss.length - 6} more` : ""}.`); return; }
-    setBusy(true); setErr(""); setItems((l) => l.map((x) => ({ ...x, state: "ready", msg: "" })));
+    setBusy(true); setErr(""); setItems((l) => l.map((x) => (x.state === "done" ? x : { ...x, state: "ready", msg: "" })));
     try {
-      const { deal_id } = await api<{ deal_id: string }>("/api/submit-deal/form", "POST", {
+      // pressing Submit again after a failure carries on with the same deal: nothing is created twice and finished files are skipped
+      const deal_id = dealId || (await api<{ deal_id: string }>("/api/submit-deal/form", "POST", {
         legal_name: m.legal, trade_name: m.trade, entity_type: m.entity, incorporation_date: m.inc, industry: m.industry, tax_id_last4: last4(m.tax), phone: m.phone, email: m.email, website: m.website,
         street: m.street, city: m.city, state: m.state, zip: m.zip, country: m.country, home_based: m.home,
         applicants: aps.map((a) => ({ first_name: a.first_name, last_name: a.last_name, email: a.email, phone: a.phone, role: a.role, date_of_birth: a.dob, ownership_pct: a.own, credit_score: a.credit, tax_id_last4: last4(a.tax), street_address: a.street, city: a.city, state: a.state, zip: a.zip, country: a.country })),
-      });
+      })).deal_id;
       setDealId(deal_id);
       if (m.amount.trim() || m.purpose.trim()) await api(`/api/deals/${encodeURIComponent(deal_id)}/request`, "PATCH", { requested_amount: m.amount, use_of_funds: m.purpose });
       const fin = await uploadAll(deal_id, items, set); setDone({ dealId: deal_id, name: m.legal, status: fin.status, note: fin.note }); refresh();
